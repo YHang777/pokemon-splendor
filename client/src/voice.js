@@ -1,6 +1,6 @@
 // Voice chat. Everyone's voice goes through the game server, so it works
 // wherever the game itself does, whatever network each player is on.
-import { capture, knowsOpus, packer, speaker } from './relay';
+import { capture, knowsOpus, loudness, packer, speaker } from './relay';
 import { newContext, output } from './sound';
 
 const MODE_KEY = 'pokemon-splendor-voice';
@@ -9,7 +9,7 @@ const PHONES_KEY = 'pokemon-splendor-headphones';
 export const MODES = [['push', 'Hold to talk'], ['auto', 'Auto detect'], ['open', 'Always on']];
 
 const TICK = 50; // milliseconds between looks at the sound level
-const HANG = 600; // keep sending this long after speech stops, so words aren't cut
+const HANG = 800; // keep sending this long after speech stops, so words aren't cut
 
 function savedMode() {
   try {
@@ -20,6 +20,10 @@ function savedMode() {
 }
 
 const savedMic = () => { try { return localStorage.getItem(MIC_KEY) || ''; } catch { return ''; } };
+
+// Phones and tablets. Removing echo switches them to telephone sound, which can
+// even leave headphones silent, so it is never asked of them.
+const isPhone = () => /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || !!window.matchMedia?.('(pointer: coarse)').matches;
 
 const savedPhones = () => { try { return localStorage.getItem(PHONES_KEY) === 'yes'; } catch { return false; } };
 
@@ -38,7 +42,11 @@ export function createVoice({ send, onChange }) {
   let mic = null; // { stream, meter, capture, ready }
   let timer = null;
   let attempt = 0;
-  let level = 0;
+  let level = 0; // of the microphone itself
+  let voice = 0; // of the cleaned voice, for the meter
+  let guesses = false; // whether the noise remover tells speech from noise
+  let leak = 0.012; // how loud the others get into the microphone from a speaker
+  let othersSince = 0; // when the others started talking
   let quiet = 0.004; // background noise, learned while nobody talks
   let lastLoud = 0;
   let lastSound = 0; // when the microphone last gave anything at all
@@ -76,13 +84,16 @@ export function createVoice({ send, onChange }) {
 
   // --- Voices --------------------------------------------------------------
 
-  function talk(samples) {
+  function talk(samples, speech) {
+    guesses = speech !== null;
+    if (speech > 0.6) lastLoud = Date.now();
+    voice = loudness(samples);
     // During a test the others hear nothing. Its first seconds go to the server
     // and back, to check that way too.
     if (testing) { if (testing.recording) pack.add(samples, opus); return; }
     if (!state.sending || others.size === 0) {
       if (previous.length === 0) pack.flush(); // the end of what you were saying
-      previous = [...previous, samples].slice(-2);
+      previous = [...previous, samples].slice(-3);
       return;
     }
     [...previous, samples].forEach((piece) => pack.add(piece, opus && everyoneKnowsOpus));
@@ -139,6 +150,22 @@ export function createVoice({ send, onChange }) {
 
   // --- Your microphone -----------------------------------------------------
 
+  // On a phone's speaker, the others' voices get into the microphone and would go
+  // back to them. So while they talk, only a voice clearly louder than that is
+  // sent: yours, close to the phone.
+  function echoes(now) {
+    if (!isPhone() || state.headphones || state.mode === 'push') return false;
+    const talking = [...others.values()].some((other) => now - other.heard < 500);
+    if (!talking) { othersSince = 0; leak = Math.max(0.012, leak * 0.9995); return false; }
+    othersSince = othersSince || now;
+    if (state.sending && level > leak * 2.5) return false;
+    // What is heard first is only them, as people don't start at the same moment.
+    const learning = now - othersSince < 400;
+    if (learning) leak = Math.max(leak, Math.min(0.2, level));
+    else if (level > leak && level <= leak * 2.5) leak += (level - leak) * 0.05;
+    return learning || level <= leak * 2.5;
+  }
+
   function look() {
     const now = Date.now();
     // Only a real standstill counts, not a device that is busy for a moment.
@@ -157,9 +184,9 @@ export function createVoice({ send, onChange }) {
     // rises slowly, so a soft voice isn't mistaken for noise.
     quiet = level < quiet ? Math.max(0.0008, level) : Math.min(0.03, quiet * 1.004);
     const loud = level > Math.max(0.0035, quiet * 2.5);
-    if (loud) lastLoud = now;
+    if (loud && !guesses) lastLoud = now;
     const speaking = now - lastLoud < HANG;
-    const wanted = { push: state.holding, auto: speaking, open: true }[state.mode];
+    const wanted = { push: state.holding, auto: speaking, open: true }[state.mode] && !echoes(now);
     const sending = !!wanted && !testing && !(state.muted && state.mode !== 'push');
     // A speaker feeding the microphone howls: stop before it hurts.
     if (testing) {
@@ -207,14 +234,13 @@ export function createVoice({ send, onChange }) {
     const mine = attempt;
     change({ joining: true, error: '' });
     // Created during the click, because phones only allow sound after a tap.
-    sound = sound || newContext();
+    sound = sound || newContext(isPhone() ? { latencyHint: 'balanced' } : {});
     sound.resume();
     let stream;
     try {
-      // Our own clean-up replaces the browser's noise removal, which dulls voices.
-      // Removing echo is only needed with speakers, and makes phones use their
-      // poorer telephone sound.
-      const audio = { echoCancellation: !state.headphones, noiseSuppression: false, autoGainControl: true, channelCount: 1 };
+      // Our own clean-up does the rest better, but only the browser can remove
+      // the echo of a computer's speakers.
+      const audio = { echoCancellation: !state.headphones && !isPhone(), noiseSuppression: false, autoGainControl: false, channelCount: 1 };
       const wanted = savedMic();
       const open = (more) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...more } });
       // The chosen microphone may be unplugged today.
@@ -269,6 +295,7 @@ export function createVoice({ send, onChange }) {
       mic = null;
     }
     level = 0;
+    voice = 0;
     const was = state.on;
     change({ on: false, joining: false, holding: false, sending: false, unheard: false, blocked: false, test: '', talking: {} });
     if (was && !quietly) tell();
@@ -278,7 +305,7 @@ export function createVoice({ send, onChange }) {
 
   return {
     get state() { return state; },
-    level: () => Math.min(1, level * 9),
+    level: () => Math.min(1, voice * 7),
     join,
     leave,
     sync,

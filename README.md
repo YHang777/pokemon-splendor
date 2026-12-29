@@ -66,7 +66,7 @@ Every room has a **chat** 💬 with quick reactions, and a **voice chat** 🎙�
 
 **For the clearest sound,** wear headphones and tick **I’m using headphones**. Press **Test voice** to hear yourself live, and **Pause** to stop.
 
-Your browser asks to use your microphone the first time. Voices go through the game server, so voice works wherever the game does. Nothing is recorded.
+Your browser asks to use your microphone the first time. Wind, fans and other noise are removed on your own device by [RNNoise](https://github.com/xiph/rnnoise). Voices go through the game server, so voice works wherever the game does. Nothing is recorded.
 
 Music and sound effects have their own volume under the 🔊 button.
 

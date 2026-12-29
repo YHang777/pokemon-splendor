@@ -12,8 +12,8 @@ const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 
 // Voices are made of 48,000 samples a second. Working at that speed lets the
 // browser do any conversion, which it does best.
-export function newContext() {
-  try { return new Context({ sampleRate: 48000 }); } catch { return new Context(); }
+export function newContext(options) {
+  try { return new Context({ sampleRate: 48000, ...options }); } catch { return new Context(); }
 }
 
 function savedLevels() {

@@ -17,7 +17,7 @@ const WORKLETS = `${CLEANER}
 // The microphone, cleaned, as pieces at 48,000 samples a second. The same sound
 // also comes out here, for hearing yourself.
 registerProcessor('voice-chunks', class extends AudioWorkletProcessor {
-  constructor() { super(); this.out = new Float32Array(${PIECE}); this.at = 0; this.phase = 0; this.last = 0; this.cleaner = new Cleaner(); this.now = 0; }
+  constructor({ processorOptions }) { super(); this.speech = 0; this.out = new Float32Array(${PIECE}); this.at = 0; this.phase = 0; this.last = 0; this.cleaner = new Cleaner(processorOptions.cleaner); this.now = 0; }
   process([[input]], [[output]]) {
     if (input) for (let i = 0; i < input.length; i += 1) {
       const value = input[i];
@@ -26,7 +26,8 @@ registerProcessor('voice-chunks', class extends AudioWorkletProcessor {
         this.before = this.now;
         this.now = this.cleaner.next(this.last + (value - this.last) * this.phase);
         this.out[this.at++] = this.now;
-        if (this.at === ${PIECE}) { this.port.postMessage(this.out.slice()); this.at = 0; }
+        this.speech = Math.max(this.speech, this.cleaner.speech);
+        if (this.at === ${PIECE}) { this.port.postMessage({ samples: this.out.slice(), speech: this.speech }); this.at = 0; this.speech = 0; }
       }
       this.phase -= 1;
       this.last = value;
@@ -99,13 +100,24 @@ export async function knowsOpus() {
   } catch { return false; }
 }
 
-// Calls back with each piece from the microphone. `hear` plays the same sound
+// The noise remover, fetched once, when someone first joins voice.
+let noiseRemover = null;
+function loadNoiseRemover() {
+  noiseRemover = noiseRemover || fetch('/voice/rnnoise.wasm').then((answer) => {
+    if (!answer.ok) throw new Error('No noise remover');
+    return answer.arrayBuffer();
+  }).catch((error) => { console.warn(error); noiseRemover = null; return null; });
+  return noiseRemover;
+}
+
+// Calls back with each cleaned piece from the microphone, and how likely it is to
+// be speech (null without the noise remover). `hear` plays the same sound
 // straight away through `where`, and returns a function that stops it.
 export async function capture(sound, stream, onPiece) {
-  await prepare(sound);
+  const [cleaner] = await Promise.all([loadNoiseRemover(), prepare(sound)]);
   const source = sound.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(sound, 'voice-chunks', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
-  node.port.onmessage = ({ data }) => onPiece(data);
+  const node = new AudioWorkletNode(sound, 'voice-chunks', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit', processorOptions: { cleaner } });
+  node.port.onmessage = ({ data }) => onPiece(data.samples, cleaner ? data.speech : null);
   // It sends out only silence, but some browsers skip parts that lead nowhere.
   const silence = sound.createGain();
   silence.gain.value = 0;
