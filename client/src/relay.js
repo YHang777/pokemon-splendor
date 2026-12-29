@@ -1,74 +1,221 @@
-// Turns voices into small pieces for the game server, and back. Speech is made small first: 16,000 samples a second, one byte each.
-const RATE = 16000;
-const CHUNK = RATE / 10; // a tenth of a second
-const DELAY = 0.2; // seconds kept in hand, so an uneven network doesn't crackle
+// Turns voices into small pieces for the game server, and back into sound.
+//
+// Pieces are Opus, the format voice apps use, wherever everyone's browser can
+// handle it. Older browsers use simple telephone-style bytes at 24,000 samples a
+// second instead. The first byte of a piece says which it is.
+const RATE = 48000;
+const PIECE = RATE * 0.06; // samples in one piece
+const OPUS = 1;
+const BYTES = 2;
+const BITRATE = 96000; // clear enough that speech sounds natural
+const SETUP = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 };
 
-// Runs beside the page: averages the microphone down to 16,000 samples a second.
-const WORKLET = `
+// These run beside the page, so a busy page can't make voices stutter.
+const WORKLETS = `
+// The microphone, as pieces at 48,000 samples a second.
 registerProcessor('voice-chunks', class extends AudioWorkletProcessor {
-  constructor() { super(); this.out = new Float32Array(${CHUNK}); this.at = 0; this.total = 0; this.count = 0; this.phase = 0; }
+  constructor() { super(); this.out = new Float32Array(${PIECE}); this.at = 0; this.phase = 0; this.last = 0; }
   process([[input]]) {
     if (input) for (const value of input) {
-      this.total += value; this.count += 1; this.phase += ${RATE} / sampleRate;
-      if (this.phase >= 1) {
-        this.phase -= 1;
-        this.out[this.at++] = this.total / this.count;
-        this.total = 0; this.count = 0;
-        if (this.at === ${CHUNK}) { this.port.postMessage(this.out.slice()); this.at = 0; }
+      // Usually one in, one out; other rates are drawn in between.
+      for (; this.phase < 1; this.phase += sampleRate / ${RATE}) {
+        this.out[this.at++] = this.last + (value - this.last) * this.phase;
+        if (this.at === ${PIECE}) { this.port.postMessage(this.out.slice()); this.at = 0; }
       }
+      this.phase -= 1;
+      this.last = value;
     }
     return true;
   }
+});
+
+// One person's voice, as one unbroken stream. It keeps a little in hand, so an
+// uneven network doesn't leave gaps, and fades instead of clicking at the ends.
+registerProcessor('voice-player', class extends AudioWorkletProcessor {
+  constructor({ processorOptions: { most } }) {
+    super();
+    this.queue = []; this.waiting = 0; this.at = 0; this.playing = false; this.since = 0; this.gain = 0; this.last = 0; this.open = true;
+    this.keep = 0.15; this.ranOut = -9; // seconds kept in hand, and when they last ran out
+    this.port.onmessage = ({ data }) => {
+      if (data === 'stop') { this.open = false; return; }
+      if (this.waiting === 0) {
+        this.since = currentTime;
+        // Running out in the middle of speech means the network is uneven: keep more.
+        if (currentTime - this.ranOut < 0.35) this.keep = Math.min(0.4, this.keep + 0.07);
+      }
+      this.queue.push(data); this.waiting += data.length;
+      // Too far behind, after a network hiccup: catch up.
+      while (this.waiting > most * ${RATE} && this.queue.length > 3) { this.waiting -= this.queue.shift().length; this.at = 0; }
+    };
+  }
+  process(inputs, [[output]]) {
+    if (!this.playing && this.waiting > 0 && (this.waiting >= ${RATE} * this.keep || currentTime - this.since > this.keep + 0.05)) this.playing = true;
+    const step = ${RATE} / sampleRate;
+    for (let i = 0; i < output.length; i += 1) {
+      while (this.queue.length && this.at >= this.queue[0].length) { this.at -= this.queue[0].length; this.waiting -= this.queue.shift().length; }
+      if (this.queue.length === 0) { if (this.playing) this.ranOut = currentTime; this.playing = false; this.waiting = 0; this.at = 0; }
+      if (this.playing) {
+        const now = this.queue[0]; const index = Math.floor(this.at); const part = this.at - index;
+        const after = index + 1 < now.length ? now[index + 1] : this.queue[1] ? this.queue[1][0] : now[index];
+        this.last = now[index] + (after - now[index]) * part;
+        this.at += step;
+        this.gain = Math.min(1, this.gain + 1 / 240);
+        output[i] = this.last * this.gain;
+      } else {
+        this.gain = Math.max(0, this.gain - 1 / 240);
+        output[i] = this.last * this.gain;
+      }
+    }
+    return this.open;
+  }
 });`;
 
-// Mu-law, as telephones use: finer steps for quiet sounds than for loud ones.
-export function shrink(samples) {
-  const bytes = new Uint8Array(samples.length);
-  samples.forEach((sample, i) => {
-    const size = Math.min(1, Math.abs(sample));
-    bytes[i] = Math.round((Math.log1p(255 * size) / Math.log(256)) * 127) + (sample < 0 ? 128 : 0);
-  });
-  return bytes;
-}
-export function grow(bytes) {
-  const samples = new Float32Array(bytes.length);
-  bytes.forEach((byte, i) => {
-    const size = (256 ** ((byte & 127) / 127) - 1) / 255;
-    samples[i] = byte > 127 ? -size : size;
-  });
-  return samples;
+const ready = new WeakMap(); // AudioContext -> promise that the parts above are there
+function prepare(sound) {
+  if (!ready.has(sound)) {
+    const url = URL.createObjectURL(new Blob([WORKLETS], { type: 'text/javascript' }));
+    ready.set(sound, sound.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)));
+  }
+  return ready.get(sound);
 }
 
-// Calls back with each tenth of a second from the microphone.
-export async function capture(sound, stream, onChunk) {
-  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-  try { await sound.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+export const loudness = (samples) => Math.sqrt(samples.reduce((total, v) => total + v * v, 0) / samples.length);
+
+// Whether this browser can make and play Opus.
+export async function knowsOpus() {
+  try {
+    const [out, back] = await Promise.all([
+      window.AudioEncoder.isConfigSupported({ ...SETUP, bitrate: BITRATE }),
+      window.AudioDecoder.isConfigSupported(SETUP)
+    ]);
+    return !!(out.supported && back.supported);
+  } catch { return false; }
+}
+
+// Calls back with each piece from the microphone.
+export async function capture(sound, stream, onPiece) {
+  await prepare(sound);
   const source = sound.createMediaStreamSource(stream);
   const node = new AudioWorkletNode(sound, 'voice-chunks', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
-  node.port.onmessage = ({ data }) => onChunk(data);
+  node.port.onmessage = ({ data }) => onPiece(data);
   // It sends out only silence, but some browsers skip parts that lead nowhere.
   source.connect(node).connect(sound.destination);
   return () => { node.port.onmessage = null; source.disconnect(); node.disconnect(); };
 }
 
-// Plays one person's chunks one after another. `where()` gives the sound to use.
-export function speaker(where) {
-  let next = 0;
+// Mu-law, as telephones use: finer steps for quiet sounds than for loud ones.
+function toBytes(samples) {
+  const bytes = new Uint8Array(1 + samples.length / 2);
+  bytes[0] = BYTES;
+  for (let i = 0; i < samples.length; i += 2) {
+    // Half the samples, smoothed over their neighbours first.
+    const v = (samples[i - 1] ?? samples[i]) * 0.25 + samples[i] * 0.5 + samples[i + 1] * 0.25;
+    bytes[1 + i / 2] = Math.round((Math.log1p(255 * Math.min(1, Math.abs(v))) / Math.log(256)) * 127) + (v < 0 ? 128 : 0);
+  }
+  return bytes;
+}
+function fromBytes(bytes) {
+  const samples = new Float32Array(bytes.length * 2);
+  let last = 0;
+  bytes.forEach((byte, i) => {
+    const size = (256 ** ((byte & 127) / 127) - 1) / 255;
+    const v = byte > 127 ? -size : size;
+    samples[i * 2] = (last + v) / 2;
+    samples[i * 2 + 1] = v;
+    last = v;
+  });
+  return samples;
+}
+
+// Packs pieces for sending. `flush` sends what is left when you stop talking.
+export function packer(send) {
+  let encoder = null;
+  let time = 0;
+  let frames = [];
+  const post = () => {
+    if (frames.length === 0) return;
+    const packet = new Uint8Array(1 + frames.reduce((total, f) => total + 2 + f.length, 0));
+    packet[0] = OPUS;
+    let at = 1;
+    frames.forEach((f) => { packet[at] = f.length >> 8; packet[at + 1] = f.length & 255; packet.set(f, at + 2); at += 2 + f.length; });
+    frames = [];
+    send(packet);
+  };
+  const start = () => {
+    encoder = new window.AudioEncoder({
+      output: (chunk) => {
+        const frame = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(frame);
+        frames.push(frame);
+        if (frames.length === 3) post();
+      },
+      error: (error) => { console.error(error); encoder = null; }
+    });
+    encoder.configure({ ...SETUP, bitrate: BITRATE, opus: { frameDuration: 20000, application: 'audio' } });
+  };
   return {
-    play(samples) {
-      const sound = where();
+    add(samples, useOpus) {
+      if (!useOpus) { send(toBytes(samples)); return; }
+      if (!encoder) start();
+      const data = new window.AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: samples.length, numberOfChannels: 1, timestamp: time, data: samples });
+      time += (samples.length / RATE) * 1e6;
+      encoder.encode(data);
+      data.close();
+    },
+    flush: () => post(),
+    close() { if (encoder && encoder.state !== 'closed') encoder.close(); encoder = null; frames = []; }
+  };
+}
+
+// Plays one person's pieces through `sound`. `onHeard` gets each part's loudness.
+// Voices more than `most` seconds behind skip ahead.
+export function speaker(sound, { onHeard, most = 0.8 } = {}) {
+  let node = null;
+  let decoder = null;
+  let time = 0;
+  let closed = false;
+  const early = [];
+  prepare(sound).then(() => {
+    if (closed) return;
+    node = new AudioWorkletNode(sound, 'voice-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { most } });
+    node.connect(sound.destination);
+    early.splice(0).forEach((samples) => node.port.postMessage(samples));
+  }).catch((error) => console.error(error));
+  const play = (samples) => {
+    onHeard?.(loudness(samples));
+    if (node) node.port.postMessage(samples); else if (early.length < 100) early.push(samples);
+  };
+  const start = () => {
+    decoder = new window.AudioDecoder({
+      output: (data) => {
+        const samples = new Float32Array(data.numberOfFrames);
+        data.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
+        data.close();
+        play(samples);
+      },
+      error: (error) => { console.error(error); decoder = null; }
+    });
+    decoder.configure(SETUP);
+  };
+  return {
+    play(buffer) {
       if (sound.state !== 'running') sound.resume().catch(() => {});
-      const now = sound.currentTime;
-      if (next < now) next = now + DELAY; // the first words, or after a gap
-      if (next > now + 0.8) return; // too far behind: skip ahead
-      const buffer = sound.createBuffer(1, samples.length, RATE);
-      buffer.getChannelData(0).set(samples);
-      const source = sound.createBufferSource();
-      source.buffer = buffer;
-      source.connect(sound.destination);
-      source.start(next);
-      next += buffer.duration;
+      const bytes = new Uint8Array(buffer);
+      if (bytes[0] === BYTES) { play(fromBytes(bytes.subarray(1))); return; }
+      if (bytes[0] !== OPUS || !window.AudioDecoder) return;
+      if (!decoder) start();
+      for (let at = 1; at + 2 < bytes.length;) {
+        const size = bytes[at] * 256 + bytes[at + 1];
+        decoder.decode(new window.EncodedAudioChunk({ type: 'key', timestamp: time, data: bytes.slice(at + 2, at + 2 + size) }));
+        time += 20000;
+        at += 2 + size;
+      }
+    },
+    close() {
+      closed = true;
+      if (decoder && decoder.state !== 'closed') decoder.close();
+      decoder = null;
+      if (node) { node.port.postMessage('stop'); node.disconnect(); }
     }
   };
 }
-export const loudness = (samples) => Math.sqrt(samples.reduce((total, v) => total + v * v, 0) / samples.length);

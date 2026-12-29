@@ -160,7 +160,7 @@ export const Confetti = () => (
 );
 
 // Pokémon that peek into the menu: from behind the hills and past the edges.
-const PEEKERS = [['bulbasaur', 'hill-left'], ['snorlax', 'hill-right'], ['squirtle', 'left'], ['gengar', 'right'], ['gastly', 'top']];
+const PEEKERS = [['bulbasaur', 'hill-left'], ['snorlax', 'hill-right'], ['squirtle', 'left'], ['gengar', 'right'], ['gastly', 'top'], ['eevee', 'low']];
 
 export const Sky = ({ peekers }) => (
   <div className="sky" aria-hidden="true">

@@ -43,6 +43,7 @@ export function useTalkState(socketRef, room, myId) {
     // Straight from the socket: every change matters, and React may skip some.
     socket.on('room-updated', engine.sync);
     socket.on('sound', engine.receive);
+    socket.on('sound-test', engine.testReturned);
     socket.on('chat-history', (all) => setMessages(all));
     socket.on('chat-message', (message) => {
       setMessages((prev) => [...prev, message].slice(-100));
@@ -164,44 +165,71 @@ function Meter({ engine, active }) {
   return <div className={`meter ${active ? 'is-live' : ''}`} aria-hidden="true"><span ref={bar} /></div>;
 }
 
+const TEST_SAYS = {
+  '': 'Can’t hear each other? Test this device.',
+  record: 'Say something now…',
+  wait: 'Waiting for it to come back…',
+  play: 'Playing your voice back…',
+  done: 'Did you hear yourself? Then this device can send and play voices.',
+  silent: 'Your microphone gave no sound. Try another one above.',
+  lost: 'Your voice didn’t come back from the server. Check your connection.',
+  blocked: 'Your browser is blocking sound. Tap the page, then test again.'
+};
+
 function VoicePanel() {
-  const { room, voice, engine } = useTalk();
+  const { room, voice, engine, myId } = useTalk();
   const inVoice = room.players.filter((p) => p.voice);
   return (
-    <section className="voice" aria-label="Voice chat">
+    <section className={`voice ${voice.on ? 'is-on' : ''}`} aria-label="Voice chat">
       <header>
         <strong>Voice chat</strong>
-        <span className="voice-people">
-          {inVoice.map((p) => <span key={p.id} className={voice.talking[p.id] ? 'is-talking' : ''} title={p.name}><Avatar player={p} /></span>)}
-        </span>
         {voice.on
-          ? <button type="button" className="btn btn-quiet btn-small" onClick={() => engine.leave()}>Hang up</button>
+          ? <button type="button" className="btn btn-small btn-leave" onClick={() => engine.leave()}>Hang up</button>
           : <button type="button" className="btn btn-small" onClick={engine.join} disabled={voice.joining}>{voice.joining ? 'Allow microphone…' : 'Join'}</button>}
       </header>
-      <div className="segments" role="group" aria-label="When to send your voice">
-        {MODES.map(([mode, label]) => (
-          <button key={mode} type="button" className={voice.mode === mode ? 'is-on' : ''} aria-pressed={voice.mode === mode}
-            onClick={() => engine.setMode(mode)}>{label}</button>
-        ))}
-      </div>
+      {inVoice.length > 0 && (
+        <ul className="voice-people">
+          {inVoice.map((p) => (
+            <li key={p.id} className={voice.talking[p.id] ? 'is-talking' : ''}>
+              <Avatar player={p} /><span>{p.id === myId ? 'You' : p.name}</span>
+              {p.muted && <Icon name="off" />}
+            </li>
+          ))}
+        </ul>
+      )}
       {voice.on && (
-        <div className="voice-now">
-          <Meter engine={engine} active={voice.sending} />
-          {voice.mode === 'push'
-            ? <button type="button" className={`btn btn-small hold ${voice.holding ? 'is-held' : ''}`} {...holdProps(engine)}>{voice.holding ? 'Talking…' : 'Hold to talk'}</button>
-            : <button type="button" className="btn btn-quiet btn-small" onClick={() => engine.setMuted(!voice.muted)}>{voice.muted ? 'Unmute' : 'Mute'}</button>}
+        <>
+          <div className="segments" role="group" aria-label="When to send your voice">
+            {MODES.map(([mode, label]) => (
+              <button key={mode} type="button" className={voice.mode === mode ? 'is-on' : ''} aria-pressed={voice.mode === mode}
+                onClick={() => engine.setMode(mode)}>{label}</button>
+            ))}
+          </div>
+          <div className="voice-now">
+            <Icon name="mic" />
+            <Meter engine={engine} active={voice.sending} />
+            {voice.mode === 'push'
+              ? <button type="button" className={`btn btn-small hold ${voice.holding ? 'is-held' : ''}`} {...holdProps(engine)}>{voice.holding ? 'Talking…' : 'Hold to talk'}</button>
+              : <button type="button" className="btn btn-quiet btn-small" onClick={() => engine.setMuted(!voice.muted)}>{voice.muted ? 'Unmute' : 'Mute'}</button>}
+          </div>
+          {voice.mics.length > 1 && (
+            <select className="mic-choice" aria-label="Microphone" value={voice.micId} onChange={(e) => engine.setMic(e.target.value)}>
+              {voice.mics.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          )}
+          <p>
+            {voice.mode === 'push' && <span className="hint-keys">You can also hold the V key. </span>}
+            {inVoice.length > 1 ? 'A name lights up when that voice reaches you.' : 'Nobody else has joined voice yet.'}
+          </p>
+        </>
+      )}
+      {voice.on && (
+        <div className="voice-test">
+          <p role="status" className={['silent', 'lost', 'blocked'].includes(voice.test) ? 'voice-error' : ''}>{TEST_SAYS[voice.test]}</p>
+          <button type="button" className="btn btn-quiet btn-small" onClick={engine.test} disabled={['record', 'wait', 'play'].includes(voice.test)}>Test voice</button>
         </div>
       )}
-      {voice.on && voice.mode === 'push' && <p className="hint-keys">On a computer, you can also hold the V key.</p>}
-      {voice.on && voice.mics.length > 1 && (
-        <label className="mic-choice">
-          <span>Microphone</span>
-          <select value={voice.micId} onChange={(e) => engine.setMic(e.target.value)}>
-            {voice.mics.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-      )}
-      {voice.on && <p>{inVoice.length > 1 ? 'A pulsing circle means that person’s voice is reaching you.' : 'Nobody else has joined voice yet.'}</p>}
+      {voice.on && voice.blocked && <p className="voice-error" role="alert">Your browser is holding back sound. Tap anywhere on the page to hear the others.</p>}
       {voice.on && voice.unheard && <p className="voice-error" role="alert">No sound is coming from this microphone. Check its mute button{voice.mics.length > 1 ? ', or choose another one above' : ''}.</p>}
       {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
     </section>
@@ -232,6 +260,40 @@ function Messages() {
         );
       })}
     </ol>
+  );
+}
+
+// One row of ready-made messages. Phones swipe it; a mouse gets arrows, and its
+// wheel moves the row too.
+function QuickRow({ say }) {
+  const row = useRef(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const look = useCallback(() => {
+    const { scrollLeft, scrollWidth, clientWidth } = row.current;
+    const next = { left: scrollLeft > 4, right: scrollLeft < scrollWidth - clientWidth - 4 };
+    setMore((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, []);
+  useEffect(() => {
+    const node = row.current;
+    look();
+    const wheel = (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault(); // React's own wheel events can't stop the page moving
+      node.scrollLeft += e.deltaY;
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('resize', look);
+    return () => { node.removeEventListener('wheel', wheel); window.removeEventListener('resize', look); };
+  }, [look]);
+  const move = (way) => row.current.scrollBy({ left: way * 190, behavior: 'smooth' });
+  return (
+    <div className={`quick ${more.left ? 'has-left' : ''} ${more.right ? 'has-right' : ''}`}>
+      {more.left && <button type="button" className="quick-arrow is-left" onClick={() => move(-1)} aria-label="Earlier shortcuts">‹</button>}
+      <div className="quick-row" ref={row} onScroll={look}>
+        {QUICK.map((quick) => <button key={quick} type="button" onClick={() => say(quick)}>{quick}</button>)}
+      </div>
+      {more.right && <button type="button" className="quick-arrow is-right" onClick={() => move(1)} aria-label="More shortcuts">›</button>}
+    </div>
   );
 }
 
@@ -287,9 +349,7 @@ export function TalkPanel() {
       </header>
       <VoicePanel />
       <Messages />
-      <div className="quick">
-        {QUICK.map((quick) => <button key={quick} type="button" onClick={() => say(quick)}>{quick}</button>)}
-      </div>
+      <QuickRow say={say} />
       <form onSubmit={submit}>
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Message" aria-label="Message" autoComplete="off" enterKeyHint="send" />
         <button className="round-btn is-send" disabled={!text.trim()} aria-label="Send"><Icon name="send" /></button>

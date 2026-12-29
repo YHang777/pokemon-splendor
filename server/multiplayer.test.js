@@ -364,6 +364,25 @@ test('voice passes through the server only to people talking in the same room', 
   assert.deepEqual(heard[0].slice(1), [a.session.id, [4, 5]]);
   assert.equal(heard.length, 7); // the first, and six more before the limit of 12
   assert.ok(a.socket.connected);
+  const back = [];
+  [b, c].forEach((page) => page.socket.on('sound-test', (s) => back.push([page.session.id, [...s]])));
+  c.send('sound-test', Buffer.from([7])); // not in voice
+  b.send('sound-test', Buffer.from([8]));
+  await until(() => back.length > 0, 'voice test came back');
+  assert.deepEqual(back, [[b.session.id, [8]]]);
   a.socket.close();
   await until(() => !b.room.players[0].voice, 'out of voice when gone');
+});
+
+test('tabs learn the current page version, and tabs too old to say theirs must reload', async (t) => {
+  const { port } = await setup(t, { page: '/static/js/main.new.js' });
+  const open = (hello) => new Promise((resolve) => {
+    const socket = connect(`http://localhost:${port}`, { forceNew: true });
+    t.after(() => socket.close());
+    socket.on('connect', () => socket.emit('hello', hello));
+    socket.on('session', (s) => resolve(s.page));
+    socket.on('replaced', () => resolve('must reload'));
+  });
+  assert.equal(await open({ page: '/static/js/main.old.js' }), '/static/js/main.new.js');
+  assert.equal(await open({}), 'must reload');
 });

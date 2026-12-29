@@ -18,6 +18,16 @@ function isOurPage({ headers }) {
   }
 }
 
+// Which version of the page is being served, so tabs left open can tell that
+// they are out of date.
+function servedPage() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, '../client/build/asset-manifest.json'), 'utf8')).files['main.js'];
+  } catch {
+    return null; // not built, as in development
+  }
+}
+
 function createServer(options) {
   const app = express();
   app.disable('x-powered-by');
@@ -39,14 +49,20 @@ function createServer(options) {
 
   // After `npm run build`, this one port serves the whole game.
   const build = path.join(__dirname, '../client/build');
-  if (fs.existsSync(build)) app.use(express.static(build));
+  if (fs.existsSync(build)) {
+    app.use(express.static(build, {
+      // Always ask for the newest page. The scripts have a new name each time.
+      setHeaders: (res, file) => { if (file.endsWith('.html')) res.set('Cache-Control', 'no-cache, must-revalidate'); }
+    }));
+  }
 
   return { server, io, rooms };
 }
 
 if (require.main === module) {
   const port = process.env.PORT || 3001;
-  createServer({ online: process.env.ONLINE === 'true' }).server.listen(port, '0.0.0.0', () => console.log(`Game server running on port ${port}`));
+  createServer({ online: process.env.ONLINE === 'true', page: servedPage() }).server.listen(port, '0.0.0.0', () => console.log(`Game server running on port ${port}`));
 }
 
 module.exports = createServer;
+module.exports.servedPage = servedPage;

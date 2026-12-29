@@ -14,9 +14,10 @@ const DEFAULTS = {
   abandonAfter: 10 * 60000, // a running game nobody is connected to
   turnUnit: 1000, // milliseconds per timer second (tests shorten this)
   online: false, // on a public site, rooms are joined only by code or link
+  page: null, // the version of the page being served, if known
   maxRooms: 200,
   maxMessages: 80, // from one page in 10 seconds
-  maxSounds: 200, // tenths of a second of voice from one page in 10 seconds
+  maxSounds: 260, // pieces of voice (60 ms each) from one page in 10 seconds
   maxWrongCodes: 15, // from one page, so codes can't be guessed
   maxChat: 10 // messages from one page in 10 seconds
 };
@@ -51,7 +52,7 @@ module.exports = function attachRooms(io, options = {}) {
     maxPlayers: room.maxPlayers,
     turnSeconds: room.turnSeconds,
     rules: room.rules,
-    players: room.players.map(({ id, name, isBot, connected, voice, muted }) => ({ id, name, isBot, connected, voice: !!voice, muted: !!muted }))
+    players: room.players.map(({ id, name, isBot, connected, voice, muted, opus }) => ({ id, name, isBot, connected, voice: !!voice, muted: !!muted, opus: !!opus }))
   });
   const roomList = () => (config.online ? [] : [...rooms.values()]).filter((room) => room.status === 'waiting').map((room) => ({
     code: room.code,
@@ -226,7 +227,7 @@ module.exports = function attachRooms(io, options = {}) {
     let wrongCodes = 0;
     const calmDown = setInterval(() => { messages = 0; chats = 0; sounds = 0; }, 10000);
     socket.use((packet, next) => {
-      if (packet[0] === 'sound') {
+      if (packet[0] === 'sound' || packet[0] === 'sound-test') {
         sounds += 1;
         if (sounds <= config.maxSounds) next();
         return;
@@ -239,6 +240,13 @@ module.exports = function attachRooms(io, options = {}) {
     // First message on every connection. A known token gets its seat back.
     listen('hello', (data) => {
       if (player) return;
+      if (config.page && !data?.page) {
+        // A tab from before pages could update themselves. This makes it show a
+        // button that loads the page again.
+        socket.emit('replaced');
+        socket.disconnect();
+        return;
+      }
       player = typeof data?.token === 'string' ? players.get(data.token) : null;
       if (player) {
         // Same seat opened twice: the newest page wins.
@@ -266,7 +274,8 @@ module.exports = function attachRooms(io, options = {}) {
         rooms: roomList(),
         room: room ? roomInfo(room) : null,
         game: room?.game ? gameView(room, player) : null,
-        lanAddress: config.online ? null : lanAddress()
+        lanAddress: config.online ? null : lanAddress(),
+        page: config.page
       });
       if (room) {
         socket.emit('chat-history', room.chat);
@@ -383,6 +392,7 @@ module.exports = function attachRooms(io, options = {}) {
       if (!room) return;
       player.voice = data?.on === true;
       player.muted = data?.muted === true;
+      player.opus = data?.opus === true; // can use the clearer sound format
       sendRoom(room);
     });
 
@@ -393,6 +403,11 @@ module.exports = function attachRooms(io, options = {}) {
       room.players.filter((other) => other !== player && other.voice).forEach((other) => {
         io.to(channel(other)).emit('sound', { from: player.id, data });
       });
+    });
+
+    // The voice test: the same piece straight back, so one device can check itself.
+    on('sound-test', (data) => {
+      if (player.voice && Buffer.isBuffer(data) && data.length <= SOUND_BYTES) socket.emit('sound-test', data);
     });
 
     on('leave-room', () => leave(player));

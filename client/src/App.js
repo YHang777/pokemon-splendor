@@ -18,6 +18,16 @@ const SERVER_URL = process.env.NODE_ENV === 'production' ? origin : `${protocol}
 const SEAT_KEY = 'pokemon-splendor-seat';
 const inviteCode = () => (new URLSearchParams(window.location.search).get('room') || '').toUpperCase().slice(0, 4);
 
+// This page's own version, by the name of its script. Development has none.
+const PAGE = [...document.scripts].map((s) => new URL(s.src || '/', origin).pathname).find((path) => /\/main\.\w+\.js$/.test(path)) || 'development';
+const UPDATE_KEY = 'pokemon-splendor-updated-to';
+// After an update of the game, a tab left open loads the new page (once).
+function isOutdated(page) {
+  if (!page || PAGE === 'development' || page === PAGE || sessionStorage.getItem(UPDATE_KEY) === page) return false;
+  sessionStorage.setItem(UPDATE_KEY, page);
+  return true;
+}
+
 export default function App() {
   const socketRef = useRef(null);
   const inviteRef = useRef(inviteCode());
@@ -39,10 +49,11 @@ export default function App() {
     const socket = io(SERVER_URL, { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
     const receiveGame = (next) => setGame(next && { ...next, receivedAt: Date.now() });
-    socket.on('connect', () => socket.emit('hello', { token: sessionStorage.getItem(SEAT_KEY) }));
+    socket.on('connect', () => socket.emit('hello', { token: sessionStorage.getItem(SEAT_KEY), page: PAGE }));
     socket.on('session', (data) => {
       leftRef.current = null;
       sessionStorage.setItem(SEAT_KEY, data.token);
+      if (isOutdated(data.page)) { window.location.reload(); return; }
       setSession(data);
       setPlayerName(data.name);
       setRooms(data.rooms);
