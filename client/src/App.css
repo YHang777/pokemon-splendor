@@ -280,6 +280,10 @@ span.card { cursor: default; }
 .voice-test { display: flex; align-items: center; gap: 8px; }
 .voice-test p { flex: 1; min-width: 0; }
 .voice-test .btn { flex: none; }
+.voice-test .is-live { background: #35b46a; color: #fff; }
+.headphones { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.voice .headphones input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: #35b46a; }
+.headphones small { font-weight: 400; color: var(--soft); }
 .mic-choice { width: 100%; min-width: 0; height: 34px; padding: 0 8px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; font: inherit; font-size: 13px; text-overflow: ellipsis; }
 @media (hover: none) { .hint-keys { display: none; } }
 

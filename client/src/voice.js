@@ -1,10 +1,11 @@
 // Voice chat. Everyone's voice goes through the game server, so it works
 // wherever the game itself does, whatever network each player is on.
-import { capture, knowsOpus, loudness, packer, speaker } from './relay';
-import { output } from './sound';
+import { capture, knowsOpus, packer, speaker } from './relay';
+import { newContext, output } from './sound';
 
 const MODE_KEY = 'pokemon-splendor-voice';
 const MIC_KEY = 'pokemon-splendor-mic';
+const PHONES_KEY = 'pokemon-splendor-headphones';
 export const MODES = [['push', 'Hold to talk'], ['auto', 'Auto detect'], ['open', 'Always on']];
 
 const TICK = 50; // milliseconds between looks at the sound level
@@ -20,6 +21,8 @@ function savedMode() {
 
 const savedMic = () => { try { return localStorage.getItem(MIC_KEY) || ''; } catch { return ''; } };
 
+const savedPhones = () => { try { return localStorage.getItem(PHONES_KEY) === 'yes'; } catch { return false; } };
+
 const micProblem = (error) => ({
   NotAllowedError: 'Your browser blocked the microphone. Allow it in the address bar, then try again.',
   NotFoundError: 'No microphone was found.',
@@ -29,10 +32,10 @@ const micProblem = (error) => ({
 // `send(event, data)` talks to the server. `onChange(state)` runs when anything
 // worth showing changes; the sound level is read with level() instead.
 export function createVoice({ send, onChange }) {
-  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, unheard: false, talking: {}, mics: [], micId: '', blocked: false, test: '', error: '' };
+  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, unheard: false, talking: {}, mics: [], micId: '', blocked: false, test: '', headphones: savedPhones(), error: '' };
   let me = null;
   let sound = null; // AudioContext, for the microphone only
-  let mic = null; // { stream, meter, stopCapture }
+  let mic = null; // { stream, meter, capture, ready }
   let timer = null;
   let attempt = 0;
   let level = 0;
@@ -47,7 +50,7 @@ export function createVoice({ send, onChange }) {
   let opus = false; // whether this browser knows the clearer format
   let everyoneKnowsOpus = false;
   const pack = packer((data) => send(testing?.recording ? 'sound-test' : 'sound', data));
-  let testing = null; // { back: [pieces returned by the server], loudest }
+  let testing = null; // while you hear yourself: { recording, back, stop, timer }
   const others = new Map(); // player id -> { speaker, heard }
 
   const change = (next) => {
@@ -74,11 +77,9 @@ export function createVoice({ send, onChange }) {
   // --- Voices --------------------------------------------------------------
 
   function talk(samples) {
-    if (testing?.recording) {
-      testing.loudest = Math.max(testing.loudest, loudness(samples));
-      pack.add(samples, opus);
-      return;
-    }
+    // During a test the others hear nothing. Its first seconds go to the server
+    // and back, to check that way too.
+    if (testing) { if (testing.recording) pack.add(samples, opus); return; }
     if (!state.sending || others.size === 0) {
       if (previous.length === 0) pack.flush(); // the end of what you were saying
       previous = [...previous, samples].slice(-2);
@@ -92,28 +93,33 @@ export function createVoice({ send, onChange }) {
     if (state.on && data instanceof ArrayBuffer) others.get(from)?.speaker.play(data);
   }
 
-  // Records you for three seconds, sends it to the server, and plays what comes
-  // back. It uses every part a real conversation does, on one device.
-  function test() {
-    if (!state.on || testing) return;
-    const mine = { recording: true, back: [], loudest: 0, timers: [] };
+  // The voice test: you hear yourself live, cleaned up as the others hear you,
+  // until you stop it.
+  async function test() {
+    if (testing) { stopTest(); return; }
+    if (!state.on) return;
+    const mine = { recording: true, back: 0, howl: 0 };
     testing = mine;
-    change({ test: 'record' });
-    const later = (run, ms) => mine.timers.push(setTimeout(run, ms));
-    const finish = (result) => { testing = null; change({ test: result }); };
-    later(() => { mine.recording = false; change({ test: 'wait' }); }, 3000);
-    later(() => {
-      if (mine.loudest < 0.002) { finish('silent'); return; }
-      if (mine.back.length < 10) { finish('lost'); return; }
-      const where = output() || sound;
-      if (where.state !== 'running') { finish('blocked'); return; }
-      change({ test: 'play' });
-      mine.player = speaker(where, { most: 60 });
-      mine.back.forEach((data) => mine.player.play(data));
-      later(() => { mine.player.close(); finish('done'); }, mine.back.length * 60 + 700);
-    }, 4200);
+    change({ test: 'live' });
+    const current = mic;
+    await current.ready;
+    if (testing !== mine || !current.capture) return;
+    pack.flush();
+    mine.stop = current.capture.hear(output() || sound);
+    mine.timer = setTimeout(() => {
+      mine.recording = false;
+      mine.timer = setTimeout(() => { if (mine.back < 10) change({ test: 'lost' }); }, 1500);
+    }, 3000);
   }
-  function testReturned(data) { if (testing && data instanceof ArrayBuffer) testing.back.push(data); }
+  function stopTest(result = '') {
+    if (!testing) return;
+    clearTimeout(testing.timer);
+    testing.stop?.();
+    testing = null;
+    previous = [];
+    change({ test: result });
+  }
+  function testReturned(data) { if (testing && data instanceof ArrayBuffer) testing.back += 1; }
 
   function forget(id) { others.get(id)?.speaker.close(); others.delete(id); }
 
@@ -154,7 +160,12 @@ export function createVoice({ send, onChange }) {
     if (loud) lastLoud = now;
     const speaking = now - lastLoud < HANG;
     const wanted = { push: state.holding, auto: speaking, open: true }[state.mode];
-    const sending = !!wanted && !(state.muted && state.mode !== 'push');
+    const sending = !!wanted && !testing && !(state.muted && state.mode !== 'push');
+    // A speaker feeding the microphone howls: stop before it hurts.
+    if (testing) {
+      testing.howl = level > 0.35 ? testing.howl + 1 : 0;
+      if (testing.howl > 20) stopTest('howl');
+    }
 
     const talking = {};
     if (sending && (speaking || state.mode === 'push')) talking[me] = true;
@@ -177,11 +188,13 @@ export function createVoice({ send, onChange }) {
   }
 
   // Starts again with fresh sound, after a change of microphone or a stuck one.
-  function restart() {
+  async function restart() {
+    const wasTesting = !!testing;
     leave();
     sound?.close().catch(() => {});
     sound = null;
-    join();
+    await join();
+    if (wasTesting && state.on && !testing) test();
   }
 
   async function join() {
@@ -194,11 +207,14 @@ export function createVoice({ send, onChange }) {
     const mine = attempt;
     change({ joining: true, error: '' });
     // Created during the click, because phones only allow sound after a tap.
-    sound = sound || new (window.AudioContext || window.webkitAudioContext)();
+    sound = sound || newContext();
     sound.resume();
     let stream;
     try {
-      const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      // Our own clean-up replaces the browser's noise removal, which dulls voices.
+      // Removing echo is only needed with speakers, and makes phones use their
+      // poorer telephone sound.
+      const audio = { echoCancellation: !state.headphones, noiseSuppression: false, autoGainControl: true, channelCount: 1 };
       const wanted = savedMic();
       const open = (more) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...more } });
       // The chosen microphone may be unplugged today.
@@ -212,7 +228,14 @@ export function createVoice({ send, onChange }) {
     }
     opus = await knowsOpus();
     if (mine !== attempt) { stream.getTracks().forEach((track) => track.stop()); return; } // left meanwhile
-    mic = { stream, meter: meterFor(stream), since: Date.now() };
+    let meter;
+    try { meter = meterFor(stream); } catch {
+      // Some browsers want sound at the microphone's own speed.
+      sound.close().catch(() => {});
+      sound = new (window.AudioContext || window.webkitAudioContext)();
+      meter = meterFor(stream);
+    }
+    mic = { stream, meter, since: Date.now() };
     listMics();
     stream.getAudioTracks()[0].onended = () => { leave(); change({ error: 'The microphone was disconnected.' }); };
     sound.resume().catch(() => {});
@@ -221,8 +244,8 @@ export function createVoice({ send, onChange }) {
     clock = { time: -1, at: Date.now() };
     previous = [];
     const current = mic;
-    capture(sound, stream, talk).then((stop) => {
-      if (mic === current) mic.stopCapture = stop; else stop();
+    current.ready = capture(sound, stream, talk).then((started) => {
+      if (mic === current) mic.capture = started; else started.stop();
     }).catch((error) => {
       console.error(error);
       if (mic === current) { leave(); change({ error: 'Your browser could not send your voice. Updating it may help.' }); }
@@ -237,14 +260,12 @@ export function createVoice({ send, onChange }) {
     clearInterval(timer);
     [...others.keys()].forEach(forget);
     pack.close();
-    testing?.timers.forEach(clearTimeout);
-    testing?.player?.close();
-    testing = null;
+    stopTest();
     if (mic) {
       mic.stream.getAudioTracks()[0].onended = null;
       mic.stream.getTracks().forEach((track) => track.stop());
       mic.meter.stop();
-      mic.stopCapture?.();
+      mic.capture?.stop();
       mic = null;
     }
     level = 0;
@@ -279,6 +300,12 @@ export function createVoice({ send, onChange }) {
     setMic(id) {
       try { localStorage.setItem(MIC_KEY, id); } catch { /* storage can be blocked */ }
       restarts = 0;
+      if (state.on) restart();
+    },
+    setHeadphones(headphones) {
+      try { localStorage.setItem(PHONES_KEY, headphones ? 'yes' : 'no'); } catch { /* storage can be blocked */ }
+      restarts = 0;
+      change({ headphones });
       if (state.on) restart();
     },
     setMuted(muted) { change({ muted }); if (state.on) tell(); },

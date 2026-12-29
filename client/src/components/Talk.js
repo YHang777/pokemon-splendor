@@ -166,19 +166,16 @@ function Meter({ engine, active }) {
 }
 
 const TEST_SAYS = {
-  '': 'Can’t hear each other? Test this device.',
-  record: 'Say something now…',
-  wait: 'Waiting for it to come back…',
-  play: 'Playing your voice back…',
-  done: 'Did you hear yourself? Then this device can send and play voices.',
-  silent: 'Your microphone gave no sound. Try another one above.',
-  lost: 'Your voice didn’t come back from the server. Check your connection.',
-  blocked: 'Your browser is blocking sound. Tap the page, then test again.'
+  '': 'Hear yourself as the others hear you.',
+  live: 'You’re hearing yourself live. The others can’t hear you now.',
+  lost: 'You’re live here, but your voice isn’t reaching the server. Check your connection.',
+  howl: 'Stopped: your speaker was feeding your microphone. Use headphones for this test.'
 };
 
 function VoicePanel() {
   const { room, voice, engine, myId } = useTalk();
   const inVoice = room.players.filter((p) => p.voice);
+  const live = voice.test === 'live' || voice.test === 'lost';
   return (
     <section className={`voice ${voice.on ? 'is-on' : ''}`} aria-label="Voice chat">
       <header>
@@ -207,7 +204,7 @@ function VoicePanel() {
           </div>
           <div className="voice-now">
             <Icon name="mic" />
-            <Meter engine={engine} active={voice.sending} />
+            <Meter engine={engine} active={voice.sending || live} />
             {voice.mode === 'push'
               ? <button type="button" className={`btn btn-small hold ${voice.holding ? 'is-held' : ''}`} {...holdProps(engine)}>{voice.holding ? 'Talking…' : 'Hold to talk'}</button>
               : <button type="button" className="btn btn-quiet btn-small" onClick={() => engine.setMuted(!voice.muted)}>{voice.muted ? 'Unmute' : 'Mute'}</button>}
@@ -217,16 +214,18 @@ function VoicePanel() {
               {voice.mics.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           )}
-          <p>
-            {voice.mode === 'push' && <span className="hint-keys">You can also hold the V key. </span>}
-            {inVoice.length > 1 ? 'A name lights up when that voice reaches you.' : 'Nobody else has joined voice yet.'}
-          </p>
+          <label className="headphones">
+            <input type="checkbox" checked={voice.headphones} onChange={(e) => engine.setHeadphones(e.target.checked)} />
+            <span>I’m using headphones <small>(clearest sound)</small></span>
+          </label>
+          {voice.mode === 'push' && <p className="hint-keys">You can also hold the V key.</p>}
+          {inVoice.length < 2 && <p>Nobody else has joined voice yet.</p>}
         </>
       )}
       {voice.on && (
         <div className="voice-test">
-          <p role="status" className={['silent', 'lost', 'blocked'].includes(voice.test) ? 'voice-error' : ''}>{TEST_SAYS[voice.test]}</p>
-          <button type="button" className="btn btn-quiet btn-small" onClick={engine.test} disabled={['record', 'wait', 'play'].includes(voice.test)}>Test voice</button>
+          <p role="status" className={['lost', 'howl'].includes(voice.test) ? 'voice-error' : ''}>{TEST_SAYS[voice.test]}</p>
+          <button type="button" className={`btn btn-small ${live ? 'is-live' : 'btn-quiet'}`} aria-pressed={live} onClick={engine.test}>{live ? 'Pause' : 'Test voice'}</button>
         </div>
       )}
       {voice.on && voice.blocked && <p className="voice-error" role="alert">Your browser is holding back sound. Tap anywhere on the page to hear the others.</p>}

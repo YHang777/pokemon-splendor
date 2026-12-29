@@ -10,6 +10,12 @@ const SCALE = 2; // music levels saved before MUSIC_TOP meant something much lou
 const Context = window.AudioContext || window.webkitAudioContext;
 const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 
+// Voices are made of 48,000 samples a second. Working at that speed lets the
+// browser do any conversion, which it does best.
+export function newContext() {
+  try { return new Context({ sampleRate: 48000 }); } catch { return new Context(); }
+}
+
 function savedLevels() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -242,7 +248,7 @@ export function startSound() {
   if (!Context || !Offline) return () => {};
   const wake = () => {
     if (!context) {
-      context = new Context();
+      context = newContext();
       musicBus = context.createGain();
       effectsBus = context.createGain();
       musicBus.gain.value = 0;

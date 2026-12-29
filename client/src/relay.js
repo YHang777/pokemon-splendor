@@ -3,6 +3,8 @@
 // Pieces are Opus, the format voice apps use, wherever everyone's browser can
 // handle it. Older browsers use simple telephone-style bytes at 24,000 samples a
 // second instead. The first byte of a piece says which it is.
+import { CLEANER } from './cleaner';
+
 const RATE = 48000;
 const PIECE = RATE * 0.06; // samples in one piece
 const OPUS = 1;
@@ -11,19 +13,24 @@ const BITRATE = 96000; // clear enough that speech sounds natural
 const SETUP = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 };
 
 // These run beside the page, so a busy page can't make voices stutter.
-const WORKLETS = `
-// The microphone, as pieces at 48,000 samples a second.
+const WORKLETS = `${CLEANER}
+// The microphone, cleaned, as pieces at 48,000 samples a second. The same sound
+// also comes out here, for hearing yourself.
 registerProcessor('voice-chunks', class extends AudioWorkletProcessor {
-  constructor() { super(); this.out = new Float32Array(${PIECE}); this.at = 0; this.phase = 0; this.last = 0; }
-  process([[input]]) {
-    if (input) for (const value of input) {
+  constructor() { super(); this.out = new Float32Array(${PIECE}); this.at = 0; this.phase = 0; this.last = 0; this.cleaner = new Cleaner(); this.now = 0; }
+  process([[input]], [[output]]) {
+    if (input) for (let i = 0; i < input.length; i += 1) {
+      const value = input[i];
       // Usually one in, one out; other rates are drawn in between.
       for (; this.phase < 1; this.phase += sampleRate / ${RATE}) {
-        this.out[this.at++] = this.last + (value - this.last) * this.phase;
+        this.before = this.now;
+        this.now = this.cleaner.next(this.last + (value - this.last) * this.phase);
+        this.out[this.at++] = this.now;
         if (this.at === ${PIECE}) { this.port.postMessage(this.out.slice()); this.at = 0; }
       }
       this.phase -= 1;
       this.last = value;
+      if (output) output[i] = this.now;
     }
     return true;
   }
@@ -92,15 +99,33 @@ export async function knowsOpus() {
   } catch { return false; }
 }
 
-// Calls back with each piece from the microphone.
+// Calls back with each piece from the microphone. `hear` plays the same sound
+// straight away through `where`, and returns a function that stops it.
 export async function capture(sound, stream, onPiece) {
   await prepare(sound);
   const source = sound.createMediaStreamSource(stream);
   const node = new AudioWorkletNode(sound, 'voice-chunks', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
   node.port.onmessage = ({ data }) => onPiece(data);
   // It sends out only silence, but some browsers skip parts that lead nowhere.
-  source.connect(node).connect(sound.destination);
-  return () => { node.port.onmessage = null; source.disconnect(); node.disconnect(); };
+  const silence = sound.createGain();
+  silence.gain.value = 0;
+  source.connect(node).connect(silence).connect(sound.destination);
+  return {
+    stop() { node.port.onmessage = null; source.disconnect(); node.disconnect(); silence.disconnect(); },
+    hear(where) {
+      try {
+        // Through the page's own sound, exactly where the others' voices play.
+        const bridge = sound.createMediaStreamDestination();
+        const back = where.createMediaStreamSource(bridge.stream);
+        node.connect(bridge);
+        back.connect(where.destination);
+        return () => { node.disconnect(bridge); back.disconnect(); };
+      } catch {
+        node.connect(sound.destination);
+        return () => node.disconnect(sound.destination);
+      }
+    }
+  };
 }
 
 // Mu-law, as telephones use: finer steps for quiet sounds than for loud ones.
@@ -151,7 +176,7 @@ export function packer(send) {
       },
       error: (error) => { console.error(error); encoder = null; }
     });
-    encoder.configure({ ...SETUP, bitrate: BITRATE, opus: { frameDuration: 20000, application: 'audio' } });
+    encoder.configure({ ...SETUP, bitrate: BITRATE, opus: { frameDuration: 20000, application: 'audio', complexity: 10 } });
   };
   return {
     add(samples, useOpus) {
