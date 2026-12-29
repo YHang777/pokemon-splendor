@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from './Avatar';
+import SoundMenu from './SoundMenu';
+import { play } from '../sound';
 import { MODES, createVoice } from '../voice';
 
 const TalkContext = createContext(null);
@@ -41,9 +43,11 @@ export function useTalkState(socketRef, room, myId) {
     // Straight from the socket: every change matters, and React may skip some.
     socket.on('room-updated', engine.sync);
     socket.on('signal', engine.signal);
+    socket.on('sound', engine.receive);
     socket.on('chat-history', (all) => setMessages(all));
     socket.on('chat-message', (message) => {
       setMessages((prev) => [...prev, message].slice(-100));
+      play(!message.from ? 'note' : message.from === me ? 'sent' : 'message');
       if (message.from === me || openRef.current) return;
       if (message.from) setUnread((n) => n + 1);
       setPeek(message);
@@ -125,6 +129,7 @@ export function TalkButtons() {
   const live = voice.sending && (push || Object.keys(voice.talking).length > 0);
   return (
     <div className="talk-buttons">
+      <SoundMenu />
       <button type="button" className="round-btn" onClick={() => setOpen(!open)} aria-expanded={open}
         aria-label={unread ? `Chat, ${unread} new` : 'Chat'}>
         <Icon name="chat" />
@@ -191,6 +196,7 @@ function VoicePanel() {
         </div>
       )}
       {voice.on && voice.mode === 'push' && <p className="hint-keys">On a computer, you can also hold the V key.</p>}
+      {voice.on && voice.unheard && <p className="voice-error" role="alert">No sound is coming from your microphone. Check that it isn’t muted or switched off.</p>}
       {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
       {failed.length > 0 && <p className="voice-error" role="alert">Can’t reach {failed.map((p) => p.name).join(', ')}. One of your networks may block voice chat.</p>}
     </section>

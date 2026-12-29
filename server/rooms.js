@@ -16,13 +16,14 @@ const DEFAULTS = {
   online: false, // on a public site, rooms are joined only by code or link
   maxRooms: 200,
   maxMessages: 80, // from one page in 10 seconds
+  maxSounds: 200, // tenths of a second of voice from one page in 10 seconds
   maxWrongCodes: 15, // from one page, so codes can't be guessed
   maxChat: 10, // messages from one page in 10 seconds
-  // Helps players' browsers find each other for voice chat. A relay ("turn:")
-  // server can be added here for networks that block direct connections.
+  // Helps players' browsers find each other for voice chat.
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
 };
 
+const SOUND_BYTES = 2000; // the most in one piece of voice
 const CHAT_KEPT = 60; // latest messages, for people who join or refresh
 
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -223,9 +224,15 @@ module.exports = function attachRooms(io, options = {}) {
 
     let messages = 0;
     let chats = 0;
+    let sounds = 0;
     let wrongCodes = 0;
-    const calmDown = setInterval(() => { messages = 0; chats = 0; }, 10000);
+    const calmDown = setInterval(() => { messages = 0; chats = 0; sounds = 0; }, 10000);
     socket.use((packet, next) => {
+      if (packet[0] === 'sound') {
+        sounds += 1;
+        if (sounds <= config.maxSounds) next();
+        return;
+      }
       messages += 1;
       if (messages > config.maxMessages) socket.disconnect(true);
       else next();
@@ -373,8 +380,8 @@ module.exports = function attachRooms(io, options = {}) {
       else say(room, text, player);
     });
 
-    // Voice goes straight between browsers. The server only says who is in, and
-    // passes on the messages two browsers need to find each other.
+    // Voice goes straight between browsers where it can. The server says who is
+    // in, and passes on the messages two browsers need to find each other.
     on('voice', (data) => {
       const room = roomOf(player);
       if (!room) return;
@@ -388,6 +395,16 @@ module.exports = function attachRooms(io, options = {}) {
       if (!player.voice || !other?.voice || other === player) return;
       if (!['offer', 'answer'].includes(data.type) || typeof data.sdp !== 'string') return;
       io.to(channel(other)).emit('signal', { from: player.id, type: data.type, sdp: data.sdp });
+    });
+
+    // Voice itself, for browsers that can't reach each other. It is never kept.
+    on('sound', (data) => {
+      const room = roomOf(player);
+      if (!room || !player.voice || !Array.isArray(data?.to)) return;
+      if (!Buffer.isBuffer(data.data) || data.data.length > SOUND_BYTES) return;
+      room.players.filter((other) => other !== player && other.voice && data.to.includes(other.id)).forEach((other) => {
+        io.to(channel(other)).emit('sound', { from: player.id, data: data.data });
+      });
     });
 
     on('leave-room', () => leave(player));

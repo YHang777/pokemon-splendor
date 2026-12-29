@@ -64,7 +64,9 @@ Every room has a **chat** 💬 with quick reactions, and a **voice chat** 🎙�
 - **Auto detect:** sends your voice only while you speak.
 - **Always on:** everyone always hears you, unless you mute.
 
-Your browser asks to use your microphone the first time. Voices go directly between players' devices, so some strict networks may block them.
+Your browser asks to use your microphone the first time. Voices go directly between players' devices, or through the game server when a network blocks that.
+
+Music and sound effects have their own volume under the 🔊 button. The music gets quieter whenever someone talks.
 
 ## On your phone
 

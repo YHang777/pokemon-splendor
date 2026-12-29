@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Creature from './Creature';
+import { play } from '../sound';
 
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // Some things are drawn twice, for wide and narrow screens. Use the one on show.
@@ -116,6 +117,25 @@ export class Flights extends React.Component {
   render() { return null; }
 }
 
+const EFFECT = { take: 'take', reserve: 'reserve', catch: 'catch', evolve: 'evolve' };
+
+// Plays what just happened. Nothing plays for a game you have just opened.
+export function GameSounds({ game }) {
+  const { you, turn, id, phase, lastAction } = game;
+  const seen = useRef({ id, seq: lastAction?.seq, turn: you.isTurn ? turn : null, phase });
+  useEffect(() => {
+    const last = seen.current;
+    seen.current = { id, seq: lastAction?.seq, turn: you.isTurn ? turn : null, phase };
+    const moved = lastAction && lastAction.seq !== last.seq && last.id === id;
+    if (moved && EFFECT[lastAction.type]) play(EFFECT[lastAction.type], { count: lastAction.tokens?.length });
+    const busy = moved ? { evolve: 2.9, catch: 1.6 }[lastAction.type] || 0.7 : 0;
+    if (phase === 'finished' && last.phase !== 'finished') play(game.winnerIds.includes(you.id) ? 'win' : 'lose', { wait: busy });
+    else if (phase === 'playing' && you.isTurn && (last.turn !== turn || last.id !== id)) play('turn', { wait: busy });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game]);
+  return null;
+}
+
 // Slides in when your turn starts, after any evolution has finished showing.
 export function TurnBanner({ game }) {
   const { you, turn, id, phase } = game;
@@ -193,6 +213,9 @@ export function TurnClock({ game, turnSeconds }) {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [endsAt]);
+  const seconds = endsAt && game.phase === 'playing' ? Math.ceil((endsAt - now) / 1000) : 0;
+  const hurry = game.you.isTurn && seconds > 0 && seconds <= 5;
+  useEffect(() => { if (hurry) play('tick'); }, [hurry, seconds]);
   if (!endsAt || game.phase !== 'playing') return null;
   const left = Math.max(0, endsAt - now);
   const part = Math.min(1, left / (turnSeconds * 1000));

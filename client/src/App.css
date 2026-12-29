@@ -316,6 +316,16 @@ span.card { cursor: default; }
 .btn-leave { background: #ff7b8f; }
 .btn-leave:hover:not(:disabled) { background: #ff93a4; }
 
+.sound-menu { position: fixed; z-index: 47; width: 240px; display: grid; gap: 12px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 18px; background: var(--cream); box-shadow: 0 6px 0 rgb(43 47 85 / .35); animation: arrive .2s; }
+.sound-menu label { display: grid; gap: 4px; font-weight: 700; }
+.sound-menu label span { display: flex; justify-content: space-between; }
+.sound-menu p { font-size: 12.500px; color: var(--soft); }
+.sound-menu input { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: linear-gradient(90deg, var(--sun) var(--part), #dcdccf 0) center / 100% 10px no-repeat; border-radius: 6px; cursor: pointer; }
+.sound-menu input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 2.500px solid var(--ink); border-radius: 50%; background: #fff; }
+.sound-menu input::-moz-range-thumb { width: 20px; height: 20px; border: 2.500px solid var(--ink); border-radius: 50%; background: #fff; }
+.lobby-sound { position: absolute; top: 14px; right: 14px; }
+.leave .icon { display: none; }
+
 /* Motion ------------------------------------------------------------------ */
 .flying { position: fixed; z-index: 30; margin: 0; pointer-events: none; animation: none; }
 .flying * { animation: none !important; }
@@ -426,7 +436,9 @@ span.card { cursor: default; }
 .list .is-open { background: none; border: 2.500px dashed #a7abc4; color: var(--soft); }
 .list b { font: 900 24px/1 var(--black); }
 .room-code { position: relative; justify-items: center; }
-.room-code .talk-buttons { position: absolute; top: 14px; right: 14px; flex-direction: column; }
+.room-code .talk-buttons { position: absolute; top: 14px; left: 14px; right: 14px; display: grid; grid-template-columns: auto auto; justify-content: space-between; pointer-events: none; }
+.room-code .round-btn { grid-column: 2; pointer-events: auto; }
+.room-code .round-btn:first-child { grid-area: 1 / 1; }
 .overlay .talk-buttons { justify-content: center; }
 .room-code > strong { font: 900 58px/1 var(--black); letter-spacing: .14em; margin-right: -.14em; }
 .invite { width: 100%; display: flex; gap: 8px; align-items: center; }
@@ -474,7 +486,9 @@ span.card { cursor: default; }
   .topbar .talk-buttons { gap: 6px; }
   .topbar .round-btn { width: 38px; height: 38px; }
   .opponent .voice-mark { width: 18px; height: 18px; }
-  .topbar > .btn { min-height: 34px; padding: 2px 9px 4px; font-size: 14px; }
+  .topbar > .leave { flex: none; display: grid; place-items: center; width: 38px; min-height: 38px; padding: 0; border-radius: 50%; }
+  .leave span { display: none; }
+  .leave .icon { display: block; width: 20px; height: 20px; }
   .opponents { order: 3; flex: 0 0 100%; gap: 5px; }
   .opponent { max-width: none; padding: 4px 5px 5px; border-width: 2px; border-radius: 11px; }
   .opponent header { gap: 4px; }

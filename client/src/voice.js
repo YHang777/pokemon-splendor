@@ -1,5 +1,7 @@
-// Voice chat. Sound goes straight between the players' browsers; the game server
-// only introduces them to each other.
+// Voice chat. Sound goes straight between the players' browsers when their
+// networks allow it, and through the game server (relay.js) whenever they don't.
+import { capture, grow, loudness, shrink, speaker } from './relay';
+
 const MODE_KEY = 'pokemon-splendor-voice';
 export const MODES = [['push', 'Hold to talk'], ['auto', 'Auto detect'], ['open', 'Always on']];
 
@@ -24,7 +26,7 @@ const micProblem = (error) => ({
 // `send(event, data)` talks to the server. `onChange(state)` runs when anything
 // worth showing changes; the sound level is read with level() instead.
 export function createVoice({ send, onChange }) {
-  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, talking: {}, problems: {}, error: '' };
+  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, unheard: false, talking: {}, problems: {}, error: '' };
   let me = null;
   let room = null;
   let iceServers = [];
@@ -35,6 +37,8 @@ export function createVoice({ send, onChange }) {
   let level = 0;
   let quiet = 0.004; // background noise, learned while nobody talks
   let lastLoud = 0;
+  let lastSound = 0; // when the microphone last gave anything at all
+  let previous = null; // the chunk before you started talking, so words aren't cut
   const links = new Map(); // player id -> connection
 
   const change = (next) => {
@@ -82,7 +86,7 @@ export function createVoice({ send, onChange }) {
     audio.playsInline = true;
     audio.hidden = true;
     document.body.appendChild(audio);
-    const made = { pc, audio, tries, meter: null, heard: 0, retry: null };
+    const made = { pc, audio, tries, meter: null, heard: 0, retry: null, speaker: speaker(sound) };
     links.set(id, made);
     pc.addTrack(mic.track, mic.outgoing);
     pc.ontrack = ({ track }) => {
@@ -100,7 +104,8 @@ export function createVoice({ send, onChange }) {
         change({ problems });
       }
       if (pc.connectionState === 'failed') {
-        change({ problems: { ...state.problems, [id]: true } });
+        // The game server carries the sound instead, if this browser can do that.
+        if (!mic?.stopCapture) change({ problems: { ...state.problems, [id]: true } });
         // Only one side calls again, or the two calls would collide.
         if (me < id && made.tries < 3) made.retry = setTimeout(() => call(id, made.tries + 1), 1500);
       }
@@ -139,6 +144,23 @@ export function createVoice({ send, onChange }) {
     } catch (error) { console.error(error); }
   }
 
+  // Sends your voice through the server to everyone without a direct connection.
+  function relay(samples) {
+    const to = [...links].filter(([, { pc }]) => pc.connectionState !== 'connected').map(([id]) => id);
+    if (!state.sending || to.length === 0) { previous = samples; return; }
+    if (previous) send('sound', { to, data: shrink(previous) });
+    previous = null;
+    send('sound', { to, data: shrink(samples) });
+  }
+
+  function receive({ from, data }) {
+    const other = links.get(from);
+    if (!state.on || !other || !(data instanceof ArrayBuffer)) return;
+    const bytes = new Uint8Array(data);
+    if (loudness(grow(bytes)) > 0.008) other.heard = Date.now();
+    other.speaker.play(bytes);
+  }
+
   // Connect to everyone in voice, and drop anyone who has gone.
   function sync(nextRoom) {
     room = nextRoom;
@@ -146,8 +168,9 @@ export function createVoice({ send, onChange }) {
     const others = (room?.players || []).filter((p) => p.voice && p.id !== me).map((p) => p.id);
     [...links.keys()].filter((id) => !others.includes(id)).forEach(unlink);
     // Both sides see each other arrive, so the lower id makes the call.
+    // The other side gets ready too, to hear them through the server meanwhile.
     if (room?.players.some((p) => p.id === me && p.voice)) {
-      others.filter((id) => me < id && !links.has(id)).forEach((id) => call(id, 0));
+      others.filter((id) => !links.has(id)).forEach((id) => { if (me < id) call(id, 0); else link(id); });
     }
   }
 
@@ -155,10 +178,15 @@ export function createVoice({ send, onChange }) {
 
   function look() {
     const now = Date.now();
+    // Phones can pause sound when the microphone starts or a call comes in.
+    if (sound.state !== 'running') sound.resume().catch(() => {});
     level = mic.meter.read();
-    const loud = level > Math.max(0.012, quiet * 3);
+    if (level > 0.0002) lastSound = now;
+    // Background noise is the quietest there has been: it drops at once and
+    // rises slowly, so a soft voice isn't mistaken for noise.
+    quiet = level < quiet ? Math.max(0.0008, level) : Math.min(0.03, quiet * 1.004);
+    const loud = level > Math.max(0.0035, quiet * 2.5);
     if (loud) lastLoud = now;
-    else quiet = Math.min(0.03, quiet * 0.97 + level * 0.03);
     const talk = now - lastLoud < HANG;
     const wanted = { push: state.holding, auto: talk, open: true }[state.mode];
     const sending = !!wanted && !(state.muted && state.mode !== 'push');
@@ -167,13 +195,13 @@ export function createVoice({ send, onChange }) {
     const talking = {};
     if (sending && (talk || state.mode === 'push')) talking[me] = true;
     links.forEach((other, id) => {
-      if (!other.meter) return;
-      if (other.meter.read() > 0.008) other.heard = now;
+      if (other.meter?.read() > 0.004) other.heard = now;
       if (now - other.heard < 350) talking[id] = true;
     });
     const same = Object.keys(talking).length === Object.keys(state.talking).length
       && Object.keys(talking).every((id) => state.talking[id]);
-    change({ sending, talking: same ? state.talking : talking });
+    const unheard = now - lastSound > 6000;
+    change({ sending, unheard, talking: same ? state.talking : talking });
   }
 
   const tell = () => send('voice', { on: state.on, muted: state.muted && state.mode !== 'push' });
@@ -203,6 +231,13 @@ export function createVoice({ send, onChange }) {
     track.enabled = false;
     mic = { stream, track, outgoing: new MediaStream([track]), meter: meterFor(stream) };
     stream.getAudioTracks()[0].onended = () => { leave(); change({ error: 'The microphone was disconnected.' }); };
+    sound.resume().catch(() => {});
+    lastSound = Date.now();
+    previous = null;
+    const current = mic;
+    capture(sound, stream, relay).then((stop) => {
+      if (mic === current) mic.stopCapture = stop; else stop();
+    }).catch((error) => console.warn('No voice through the server:', error));
     timer = setInterval(look, TICK);
     change({ on: true, joining: false });
     tell();
@@ -217,11 +252,12 @@ export function createVoice({ send, onChange }) {
       mic.track.stop();
       mic.stream.getTracks().forEach((track) => track.stop());
       mic.meter.stop();
+      mic.stopCapture?.();
       mic = null;
     }
     level = 0;
     const was = state.on;
-    change({ on: false, joining: false, holding: false, sending: false, talking: {}, problems: {} });
+    change({ on: false, joining: false, holding: false, sending: false, unheard: false, talking: {}, problems: {} });
     if (was && !quietly) tell();
   }
 
@@ -232,6 +268,7 @@ export function createVoice({ send, onChange }) {
     leave,
     sync,
     signal,
+    receive,
     // A new or renewed connection to the server.
     welcome(session) {
       me = session.id;

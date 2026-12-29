@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Stone from './Stone';
 import Creature from './Creature';
 import CreatureCard, { CardBack } from './CreatureCard';
-import { Confetti, EvolveMoment, Flights, TurnBanner, TurnClock } from './Motion';
+import { Confetti, EvolveMoment, Flights, GameSounds, TurnBanner, TurnClock } from './Motion';
 import { MyArea, MyStrip, Opponent, PlayerCards } from './PlayerArea';
 import { TalkButtons } from './Talk';
 import { COLOURS, GAME_NAME, STONES, TIERS, WILD, sortedCost, sum } from '../theme';
@@ -212,7 +212,10 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
           ))}
         </div>
         <TalkButtons />
-        <button className="btn btn-quiet" onClick={onLeave}>Leave</button>
+        <button className="btn btn-quiet leave" onClick={onLeave} aria-label="Leave">
+          <span>Leave</span>
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h10v4h-2.500V5.500h-5v13h5V17H14v4H4Zm12 4.500L21 12l-5 4.500V13.500H9.500v-3H16Z" /></svg>
+        </button>
       </header>
 
       <main className="market">
@@ -271,6 +274,7 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
       )}
 
       <Flights action={game.lastAction} gameId={game.id} players={game.players} />
+      <GameSounds game={game} />
       <TurnBanner game={game} />
       <EvolveMoment action={game.lastAction} gameId={game.id} />
 

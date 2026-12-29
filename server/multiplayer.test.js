@@ -368,3 +368,31 @@ test('voice messages only pass between people talking in the same room', async (
   a.socket.close();
   await until(() => !b.room.players[0].voice, 'out of voice when gone');
 });
+
+test('voice passes through the server only to people talking in the same room', async (t) => {
+  const { join, host } = await setup(t, { maxSounds: 12 });
+  const a = await host('Ann');
+  const b = await join('Ben');
+  const c = await join('Cy');
+  const d = await host('Di');
+  b.send('join-room', a.room.code);
+  c.send('join-room', a.room.code);
+  await until(() => a.room.players.length === 3, 'joined');
+  const heard = [];
+  [a, b, c, d].forEach((page) => page.socket.on('sound', (s) => heard.push([page.session.name, s.from, [...s.data]])));
+  const to = [a, b, c, d].map((page) => page.session.id);
+  a.send('sound', { to, data: Buffer.from([1]) }); // not in voice yet
+  [a, b, d].forEach((page) => page.send('voice', { on: true }));
+  await until(() => a.room.players.filter((p) => p.voice).length === 2 && d.room.players[0].voice, 'in voice');
+  a.send('sound', { to: [c.session.id], data: Buffer.from([2]) }); // Cy is not in voice
+  a.send('sound', { to, data: Buffer.alloc(3000) });
+  a.send('sound', { to, data: 'text' });
+  a.send('sound', { to: 'everyone', data: Buffer.from([3]) });
+  a.send('sound', { to, data: Buffer.from([4, 5]) });
+  await until(() => heard.length > 0, 'voice passed on');
+  for (let i = 0; i < 30; i += 1) a.send('sound', { to, data: Buffer.from([9]) });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(heard[0].slice(1), [a.session.id, [4, 5]]);
+  assert.equal(heard.length, 7); // the first, and six more before the limit of 12
+  assert.ok(a.socket.connected);
+});

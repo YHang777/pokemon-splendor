@@ -5,6 +5,7 @@ import Room from './components/Room';
 import Game from './components/Game';
 import { Sky } from './components/Motion';
 import { ConfirmLeave, TalkPanel, TalkProvider, useTalkState } from './components/Talk';
+import { play, setSong, setVoices, startSound } from './sound';
 import './App.css';
 
 // In development the page is on port 3000 and the server on 3001. A built game
@@ -60,8 +61,16 @@ export default function App() {
     return () => { socket.off(); socket.close(); };
   }, [listen]);
 
+  useEffect(startSound, []);
+  const inGame = !!game && !!room && room.status === 'playing';
+  useEffect(() => setSong(inGame ? 'adventure' : 'town'), [inGame]);
+  const { voice } = talk.value;
+  const heard = !voice.on ? 'idle' : Object.keys(voice.talking).length ? 'talking' : 'call';
+  useEffect(() => setVoices(heard), [heard]);
+
   useEffect(() => {
     if (!notice) return undefined;
+    play('error');
     const timer = setTimeout(() => setNotice(''), 4000);
     return () => clearTimeout(timer);
   }, [notice]);

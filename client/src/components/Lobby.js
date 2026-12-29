@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import SoundMenu from './SoundMenu';
 import Stone from './Stone';
 import { COLOURS, GAME_NAME, WILD } from '../theme';
 
@@ -8,6 +9,7 @@ export default function Lobby({ playerName, rooms, connected, invite, onName, on
 
   return (
     <div className="lobby">
+      <div className="lobby-sound"><SoundMenu /></div>
       <div className="brand">
         <div>{[...COLOURS, WILD].map((type) => <Stone key={type} type={type} size={46} />)}</div>
         <h1>{GAME_NAME}</h1>
