@@ -159,11 +159,18 @@ export const Confetti = () => (
   </div>
 );
 
-export const Sky = () => (
+// Pokémon that peek into the menu: from behind the hills and past the edges.
+const PEEKERS = [['bulbasaur', 'hill-left'], ['snorlax', 'hill-right'], ['squirtle', 'left'], ['gengar', 'right'], ['gastly', 'top']];
+
+export const Sky = ({ peekers }) => (
   <div className="sky" aria-hidden="true">
     {[0, 1, 2].map((i) => (
       <svg key={i} viewBox="0 0 120 50"><path d="M20 46a16 16 0 0 1 2-32 24 24 0 0 1 44-4 18 18 0 0 1 30 12 12 12 0 0 1 4 24Z" fill="#fff" /></svg>
     ))}
+    {peekers && PEEKERS.map(([name, place]) => (
+      <span key={name} className={`peeker peeker-${place}`}><i><Creature image={`${name}.png`} /></i></span>
+    ))}
+    <div className="hills" />
   </div>
 );
 

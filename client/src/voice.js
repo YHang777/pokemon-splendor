@@ -3,6 +3,7 @@
 import { capture, grow, loudness, shrink, speaker } from './relay';
 
 const MODE_KEY = 'pokemon-splendor-voice';
+const MIC_KEY = 'pokemon-splendor-mic';
 export const MODES = [['push', 'Hold to talk'], ['auto', 'Auto detect'], ['open', 'Always on']];
 
 const TICK = 50; // milliseconds between looks at the sound level
@@ -17,6 +18,8 @@ function savedMode() {
   return 'auto';
 }
 
+const savedMic = () => { try { return localStorage.getItem(MIC_KEY) || ''; } catch { return ''; } };
+
 const micProblem = (error) => ({
   NotAllowedError: 'Your browser blocked the microphone. Allow it in the address bar, then try again.',
   NotFoundError: 'No microphone was found.',
@@ -26,7 +29,7 @@ const micProblem = (error) => ({
 // `send(event, data)` talks to the server. `onChange(state)` runs when anything
 // worth showing changes; the sound level is read with level() instead.
 export function createVoice({ send, onChange }) {
-  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, unheard: false, talking: {}, problems: {}, error: '' };
+  let state = { on: false, joining: false, mode: savedMode(), muted: false, holding: false, sending: false, unheard: false, talking: {}, problems: {}, routes: {}, mics: [], micId: '', error: '' };
   let me = null;
   let room = null;
   let iceServers = [];
@@ -38,6 +41,8 @@ export function createVoice({ send, onChange }) {
   let quiet = 0.004; // background noise, learned while nobody talks
   let lastLoud = 0;
   let lastSound = 0; // when the microphone last gave anything at all
+  let clock = { time: 0, at: 0 }; // to notice when the browser's sound gets stuck
+  let restarts = 0;
   let previous = null; // the chunk before you started talking, so words aren't cut
   const links = new Map(); // player id -> connection
 
@@ -47,11 +52,15 @@ export function createVoice({ send, onChange }) {
     onChange(state);
   };
 
-  function meterFor(stream) {
+  // `aloud` also plays it. Voices are played like the music is, because Chrome
+  // sends call audio to the speaker that belongs to the microphone, which may be
+  // a socket nobody is listening to.
+  function meterFor(stream, aloud) {
     const source = sound.createMediaStreamSource(stream);
     const analyser = sound.createAnalyser();
     analyser.fftSize = 4096; // longer than the time between looks, so no sound slips past
     source.connect(analyser);
+    if (aloud) source.connect(sound.destination);
     const samples = new Float32Array(analyser.fftSize);
     return {
       read() {
@@ -84,6 +93,7 @@ export function createVoice({ send, onChange }) {
     const audio = document.createElement('audio');
     audio.autoplay = true;
     audio.playsInline = true;
+    audio.muted = true; // it only keeps the sound flowing; meterFor plays it
     audio.hidden = true;
     document.body.appendChild(audio);
     const made = { pc, audio, tries, meter: null, heard: 0, retry: null, speaker: speaker(sound) };
@@ -94,7 +104,7 @@ export function createVoice({ send, onChange }) {
       audio.srcObject = stream;
       audio.play().catch(() => {});
       made.meter?.stop();
-      made.meter = meterFor(stream);
+      made.meter = meterFor(stream, true);
     };
     pc.onconnectionstatechange = () => {
       if (links.get(id) !== made) return;
@@ -178,6 +188,8 @@ export function createVoice({ send, onChange }) {
 
   function look() {
     const now = Date.now();
+    if (sound.currentTime !== clock.time) clock = { time: sound.currentTime, at: now };
+    else if (now - clock.at > 2500 && restarts < 3) { restarts += 1; restart(); return; }
     // Phones can pause sound when the microphone starts or a call comes in.
     if (sound.state !== 'running') sound.resume().catch(() => {});
     level = mic.meter.read();
@@ -200,11 +212,32 @@ export function createVoice({ send, onChange }) {
     });
     const same = Object.keys(talking).length === Object.keys(state.talking).length
       && Object.keys(talking).every((id) => state.talking[id]);
-    const unheard = now - lastSound > 6000;
-    change({ sending, unheard, talking: same ? state.talking : talking });
+    const unheard = lastSound === 0 && now - mic.since > 5000;
+    // How each voice travels: straight to them, or through the server.
+    const routes = {};
+    links.forEach(({ pc }, id) => { routes[id] = pc.connectionState === 'connected' ? 'direct' : 'server'; });
+    const sameRoutes = Object.keys({ ...routes, ...state.routes }).every((id) => routes[id] === state.routes[id]);
+    change({ sending, unheard, routes: sameRoutes ? state.routes : routes, talking: same ? state.talking : talking });
   }
 
   const tell = () => send('voice', { on: state.on, muted: state.muted && state.mode !== 'push' });
+
+  async function listMics() {
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const mics = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'communications')
+        .map((d, i) => ({ id: d.deviceId, name: d.label || `Microphone ${i + 1}` }));
+      if (mic) change({ mics, micId: mic.stream.getAudioTracks()[0].getSettings().deviceId || '' });
+    } catch { /* the list is only a help */ }
+  }
+
+  // Starts again with fresh sound, after a change of microphone or a stuck one.
+  function restart() {
+    leave();
+    sound?.close().catch(() => {});
+    sound = null;
+    join();
+  }
 
   async function join() {
     if (state.on || state.joining) return;
@@ -220,7 +253,14 @@ export function createVoice({ send, onChange }) {
     sound.resume();
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      const wanted = savedMic();
+      const open = (more) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...more } });
+      // The chosen microphone may be unplugged today.
+      stream = await (wanted ? open({ deviceId: { exact: wanted } }).catch((error) => {
+        if (error.name === 'NotAllowedError') throw error;
+        return open();
+      }) : open());
     } catch (error) {
       if (mine === attempt) change({ joining: false, error: micProblem(error) });
       return;
@@ -229,10 +269,12 @@ export function createVoice({ send, onChange }) {
     // One copy is always listened to here; the other is switched on to be sent.
     const track = stream.getAudioTracks()[0].clone();
     track.enabled = false;
-    mic = { stream, track, outgoing: new MediaStream([track]), meter: meterFor(stream) };
+    mic = { stream, track, outgoing: new MediaStream([track]), meter: meterFor(stream), since: Date.now() };
+    listMics();
     stream.getAudioTracks()[0].onended = () => { leave(); change({ error: 'The microphone was disconnected.' }); };
     sound.resume().catch(() => {});
-    lastSound = Date.now();
+    lastSound = 0;
+    clock = { time: -1, at: Date.now() };
     previous = null;
     const current = mic;
     capture(sound, stream, relay).then((stop) => {
@@ -257,9 +299,11 @@ export function createVoice({ send, onChange }) {
     }
     level = 0;
     const was = state.on;
-    change({ on: false, joining: false, holding: false, sending: false, unheard: false, talking: {}, problems: {} });
+    change({ on: false, joining: false, holding: false, sending: false, unheard: false, talking: {}, problems: {}, routes: {} });
     if (was && !quietly) tell();
   }
+
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (mic) listMics(); });
 
   return {
     get state() { return state; },
@@ -281,6 +325,11 @@ export function createVoice({ send, onChange }) {
       try { localStorage.setItem(MODE_KEY, mode); } catch { /* storage can be blocked */ }
       change({ mode, holding: false });
       if (state.on) tell();
+    },
+    setMic(id) {
+      try { localStorage.setItem(MIC_KEY, id); } catch { /* storage can be blocked */ }
+      restarts = 0;
+      if (state.on) restart();
     },
     setMuted(muted) { change({ muted }); if (state.on) tell(); },
     hold(holding) { if (state.on && state.mode === 'push') change({ holding }); }

@@ -132,7 +132,7 @@ export default function App() {
 
   return (
     <TalkProvider value={talk.value}>
-      <Sky />
+      <Sky peekers={!(session && room && game && room.status !== 'waiting')} />
       {view}
       {session && room && <TalkPanel />}
       {leaving && room && <ConfirmLeave room={room} onStay={stay} onLeave={leave} />}

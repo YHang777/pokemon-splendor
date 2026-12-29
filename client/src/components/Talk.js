@@ -169,6 +169,7 @@ function Meter({ engine, active }) {
 function VoicePanel() {
   const { room, voice, engine } = useTalk();
   const inVoice = room.players.filter((p) => p.voice);
+  const others = voice.on ? inVoice.filter((p) => voice.routes[p.id]) : [];
   const failed = inVoice.filter((p) => voice.problems[p.id]);
   return (
     <section className="voice" aria-label="Voice chat">
@@ -196,7 +197,16 @@ function VoicePanel() {
         </div>
       )}
       {voice.on && voice.mode === 'push' && <p className="hint-keys">On a computer, you can also hold the V key.</p>}
-      {voice.on && voice.unheard && <p className="voice-error" role="alert">No sound is coming from your microphone. Check that it isn’t muted or switched off.</p>}
+      {voice.on && voice.mics.length > 1 && (
+        <label className="mic-choice">
+          <span>Microphone</span>
+          <select value={voice.micId} onChange={(e) => engine.setMic(e.target.value)}>
+            {voice.mics.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+      )}
+      {others.length > 0 && <p>{others.map((p) => `${p.name}: ${voice.routes[p.id] === 'direct' ? 'direct' : 'through the server'}`).join(' · ')}</p>}
+      {voice.on && voice.unheard && <p className="voice-error" role="alert">No sound is coming from this microphone. Check its mute button{voice.mics.length > 1 ? ', or choose another one above' : ''}.</p>}
       {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
       {failed.length > 0 && <p className="voice-error" role="alert">Can’t reach {failed.map((p) => p.name).join(', ')}. One of your networks may block voice chat.</p>}
     </section>

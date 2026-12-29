@@ -17,6 +17,10 @@ function savedLevels() {
   } catch { return { ...STANDARD }; }
 }
 
+// Ears don't hear in straight lines: a tenth of the signal still sounds a quarter
+// as loud. This makes 10% sound like a tenth of full volume.
+const strength = (percent) => (percent / 100) ** (5 / 3);
+
 let levels = savedLevels();
 let context = null;
 let musicBus = null;
@@ -133,7 +137,7 @@ async function render(tune) {
     drawn.get(bar).forEach((value, at) => { data[(start + at) % size] += value; }); // the last note rings into the start
   });
   const peak = data.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
-  for (let i = 0; i < size; i += 1) data[i] /= peak; // so 10% really means 10%
+  for (let i = 0; i < size; i += 1) data[i] /= peak; // so every song is equally loud
   return buffer;
 }
 
@@ -169,8 +173,8 @@ function applyLevels() {
   if (!context) return;
   // Drop quickly when someone speaks, and come back gently.
   const speed = voices === 'talking' ? 0.05 : 0.5;
-  musicBus.gain.setTargetAtTime((levels.music / 100) * QUIET[voices], context.currentTime, speed);
-  effectsBus.gain.setTargetAtTime((levels.effects / 100) * (voices === 'talking' ? 0.35 : 1), context.currentTime, speed);
+  musicBus.gain.setTargetAtTime(strength(levels.music) * QUIET[voices], context.currentTime, speed);
+  effectsBus.gain.setTargetAtTime(strength(levels.effects) * (voices === 'talking' ? 0.35 : 1), context.currentTime, speed);
 }
 
 export function setSong(name) { song = name; playSong(); }
@@ -248,7 +252,7 @@ export function startSound() {
       musicBus = context.createGain();
       effectsBus = context.createGain();
       musicBus.gain.value = 0;
-      effectsBus.gain.value = levels.effects / 100;
+      effectsBus.gain.value = strength(levels.effects);
       musicBus.connect(context.destination);
       effectsBus.connect(context.destination);
       applyLevels();

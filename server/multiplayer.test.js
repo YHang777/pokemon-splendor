@@ -152,7 +152,6 @@ test('a full game against three computers, then play again and leave', async (t)
     a.send('game-action', chooseMove(g));
   });
   await until(() => a.game, 'started');
-  if (a.game.you.isTurn) a.send('game-action', chooseMove(a.game));
   await until(() => a.room.status === 'finished', 'finished', 20000);
   assert.deepEqual(a.errors, []);
   assert.ok(Math.max(...a.game.players.map((p) => p.points)) >= 18);

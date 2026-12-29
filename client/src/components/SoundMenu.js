@@ -35,7 +35,7 @@ export default function SoundMenu() {
   const slider = (name, label) => (
     <label>
       <span>{label}<b>{levels[name] === 0 ? 'Off' : `${levels[name]}%`}</b></span>
-      <input type="range" min="0" max="100" step="5" value={levels[name]} style={{ '--part': `${levels[name]}%` }}
+      <input type="range" min="0" max="100" step="1" value={levels[name]} style={{ '--part': `${levels[name]}%` }}
         onChange={(e) => { setLevel(name, Number(e.target.value)); if (name === 'effects') play('message'); }} />
     </label>
   );
