@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import Stone from './Stone';
 import CreatureCard, { CardBack, MiniCard } from './CreatureCard';
 import { COLOURS, STONES, WILD, sum } from '../theme';
@@ -9,7 +9,75 @@ export const Avatar = ({ player }) => (
   </span>
 );
 
-export function Opponent({ player, seat, active, children }) {
+const cardCount = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`;
+
+// Everything a player has on the table, as you could see it in person.
+export function PlayerCards({ player, isMe, isTurn, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const caught = COLOURS.flatMap((type) => player.caught
+    .filter((card) => card.ballType === type).sort((a, b) => (b.vp || 0) - (a.vp || 0)));
+  return (
+    <div className="viewer" role="dialog" aria-modal="true" aria-label={isMe ? 'Your cards' : `${player.name}'s cards`} onClick={onClose}>
+      <div className="viewer-panel" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>{isMe ? 'Your cards' : `${player.name}'s cards`}{isTurn && <small>It's your turn</small>}</h2>
+          <span className="score">{player.points}<small>/18</small></span>
+          <button className="btn" autoFocus onClick={onClose}>Close</button>
+        </header>
+        <div className="viewer-body">
+          <div className="viewer-stones">
+            {[...COLOURS, WILD].map((type) => (
+              <span key={type}>
+                <Stone type={type} size={30} />
+                <span><b>{player.tokens[type]}</b>{type !== WILD && <small>+{player.bonuses[type]}</small>}</span>
+              </span>
+            ))}
+          </div>
+          <p>Tokens held, and + the bonus from cards.</p>
+          <h3>Caught ({caught.length})</h3>
+          {caught.length > 0
+            ? <div className="viewer-cards">{caught.map((card) => <CreatureCard key={card.id} card={card} />)}</div>
+            : <p>No Pokémon caught yet.</p>}
+          {player.tuckedCount > 0 && <p>{player.tuckedCount} evolved, tucked under their next stage.</p>}
+          <h3>Reserved ({player.reserved.length}/3)</h3>
+          {player.reserved.length > 0
+            ? <div className="viewer-cards">{player.reserved.map((card, i) => (card.hidden && !isMe
+              ? <CardBack key={i} tier={card.tier} /> : <CreatureCard key={card.id} card={card} />))}</div>
+            : <p>Nothing reserved.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Your tokens and bonuses beside the action bar, for screens where your area
+// is further down the page.
+export function MyStrip({ me, returning, onStone }) {
+  return (
+    <div className="strip" data-player={me.id}>
+      {[...COLOURS, WILD].map((type) => {
+        const back = returning?.[type] || 0;
+        return (
+          <button key={type} type="button" data-held={type} disabled={!returning || me.tokens[type] === 0} onClick={() => onStone(type)}
+            className={me.tokens[type] || me.bonuses[type] ? '' : 'is-none'}
+            aria-label={`You have ${me.tokens[type]} ${STONES[type].label} tokens${type === WILD ? '' : ` and ${me.bonuses[type]} bonus`}${back ? `, returning ${back}` : ''}`}>
+            <Stone type={type} size={24} />
+            <b>{me.tokens[type] - back}</b>
+            {me.bonuses[type] > 0 && <small>+{me.bonuses[type]}</small>}
+            {back > 0 && <em>−{back}</em>}
+          </button>
+        );
+      })}
+      <span className="score">{me.points}<small>/18</small></span>
+    </div>
+  );
+}
+
+export function Opponent({ player, seat, active, onOpen, children }) {
   const away = !player.left && seat && !seat.connected;
   return (
     <section className={`opponent ${active ? 'is-active' : ''} ${player.left ? 'has-left' : ''}`} data-player={player.id}>
@@ -17,6 +85,7 @@ export function Opponent({ player, seat, active, children }) {
         <Avatar player={{ ...player, isBot: seat?.isBot }} />
         <h3>{player.name}{(player.left || away) && <small>{player.left ? 'left' : 'reconnecting…'}</small>}</h3>
         {children}
+        <span className="opponent-more">{cardCount(player.caught.length)} ›</span>
         <span className="score" title="Points"><span key={player.points} className="pop">{player.points}</span></span>
       </header>
       <div className="opponent-stones">
@@ -32,17 +101,21 @@ export function Opponent({ player, seat, active, children }) {
           {player.reserved.map((card, i) => (card.hidden
             ? <CardBack key={i} tier={card.tier} /> : <MiniCard key={card.id} card={card} />))}
         </span>
+        <span className="opponent-more">{cardCount(player.caught.length)} ›</span>
       </div>
+      <button type="button" className="opponent-open" onClick={onOpen}
+        aria-label={`See ${player.name}'s cards: ${player.caught.length} caught, ${player.reserved.length} reserved`} />
     </section>
   );
 }
 
-export function MyArea({ me, acting, payments, returning, onStone, selectedId, onCard, children }) {
+export function MyArea({ me, acting, payments, returning, onStone, selectedId, onCard, onOpen, children }) {
   return (
     <section className="mine" aria-label="Your area" data-player={me.id}>
       <header>
         <Avatar player={me} />
         <h2>{me.name}</h2>
+        <button type="button" className="mine-open" onClick={onOpen}>{cardCount(me.caught.length)} ›</button>
         {children}
         <span className="score"><span key={me.points} className="pop">{me.points}</span><small>/18</small></span>
       </header>

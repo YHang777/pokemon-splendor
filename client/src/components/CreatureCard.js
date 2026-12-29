@@ -25,18 +25,20 @@ const Points = ({ n }) => (
 // Each card gets its own point in the idle movement, so they don't move as one.
 const offset = (id) => -([...id].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 50, 0) / 10);
 
+// Without onClick it is only a picture of the card, for previews and lists.
 export default function CreatureCard({ card, selected, glow, onClick }) {
   const stone = STONES[card.ballType];
   const special = card.tier === 'rare' || card.tier === 'legendary';
+  const Tag = onClick ? 'button' : 'span';
+  const props = onClick
+    ? { type: 'button', onClick, 'aria-pressed': !!selected, 'data-card': card.id }
+    : { role: 'img' };
   return (
-    <button
-      type="button"
+    <Tag
+      {...props}
       className={`card ${selected ? 'is-selected' : ''} ${glow ? 'is-glowing' : ''} ${special ? 'is-special' : ''}`}
       style={{ '--stone': stone.color, '--deep': stone.deep, '--d': `${offset(card.id)}s` }}
-      onClick={onClick}
-      aria-pressed={!!selected}
       aria-label={describe(card)}
-      data-card={card.id}
     >
       <span className="card-face">
         <span className="card-name">{card.name}</span>
@@ -56,7 +58,7 @@ export default function CreatureCard({ card, selected, glow, onClick }) {
           {sortedCost(card.cost).map(([type, n]) => <span key={type}><b>{n}</b><Stone type={type} /></span>)}
         </span>
       </span>
-    </button>
+    </Tag>
   );
 }
 

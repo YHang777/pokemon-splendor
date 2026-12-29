@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import Creature from './Creature';
 
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const find = (selector) => document.querySelector(selector);
+// Some things are drawn twice, for wide and narrow screens. Use the one on show.
+const find = (selector) => [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length > 0);
 
 const centre = (r) => [r.left + r.width / 2, r.top + r.height / 2];
 

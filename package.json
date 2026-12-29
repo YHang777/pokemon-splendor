@@ -1,7 +1,7 @@
 {
-  "name": "wildbond",
+  "name": "pokemon-splendor",
   "version": "1.0.0",
-  "description": "A creature-collecting strategy game for 2 to 4 players",
+  "description": "Pokemon Splendor: catch, evolve and race to 18 points. Online for 2 to 4 players.",
   "main": "server/index.js",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
@@ -28,7 +28,7 @@
     "web-game",
     "board-game"
   ],
-  "author": "Wildbond",
+  "author": "Pokemon Splendor",
   "license": "MIT",
   "private": true,
   "engines": {

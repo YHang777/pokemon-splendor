@@ -1,5 +1,5 @@
 // Names and look of the six tokens. Pictures are in client/public/token-images/. The keys match BALL_TYPES on the server.
-export const GAME_NAME = 'Wildbond';
+export const GAME_NAME = 'Pokemon Splendor';
 
 export const STONES = {
   poke: { label: 'Poké Ball', color: '#ff6b57', deep: '#c93a35', sky: '#ffd9a8', far: '#ffab7d', near: '#ff8a63' },

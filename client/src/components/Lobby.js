@@ -11,7 +11,7 @@ export default function Lobby({ playerName, rooms, connected, invite, onName, on
       <div className="brand">
         <div>{[...COLOURS, WILD].map((type) => <Stone key={type} type={type} size={46} />)}</div>
         <h1>{GAME_NAME}</h1>
-        <p>Gather tokens, befriend creatures and help them evolve. First to 18 points.</p>
+        <p>Collect Poké Balls, catch Pokémon and evolve your team. First to 18 points wins!</p>
       </div>
 
       {!playerName ? (

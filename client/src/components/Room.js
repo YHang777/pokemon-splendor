@@ -65,11 +65,11 @@ export default function Room({ room, myId, inviteUrl, emit, onLeave }) {
       <details className="panel rules">
         <summary>How to play</summary>
         <ol>
-          <li><strong>Do one thing:</strong> take 3 different tokens, take 2 the same (if 4 or more are left), reserve a card and gain a Master Ball, or catch a creature.</li>
+          <li><strong>Do one thing:</strong> take 3 different tokens, take 2 the same (if 4 or more are left), reserve a card and gain a Master Ball, or catch a Pokémon.</li>
           <li><strong>Return tokens</strong> if you hold more than 10.</li>
-          <li><strong>Evolve one creature</strong> if your bonuses meet its ▲ cost and the next stage is on the table or in your reserve. Tokens can't pay for this.</li>
+          <li><strong>Evolve one Pokémon</strong> if your bonuses meet its ▲ cost and the next stage is on the table or in your reserve. Tokens can't pay for this.</li>
         </ol>
-        <p>Every creature you catch makes later ones of its colour cheaper. Master Balls count as any colour. When someone reaches 18 points, finish the round. Ties go to whoever evolved more.</p>
+        <p>Tap a player to see their cards. Every Pokémon you catch makes later ones of its colour cheaper. Master Balls count as any colour. When someone reaches 18 points, finish the round. Ties go to whoever evolved more.</p>
       </details>
     </div>
   );

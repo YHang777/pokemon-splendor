@@ -13,7 +13,7 @@ const SERVER_URL = process.env.NODE_ENV === 'production' ? origin : `${protocol}
 
 // sessionStorage survives a refresh but is separate for each tab, so two tabs
 // can be two players.
-const SEAT_KEY = 'wildbond-seat';
+const SEAT_KEY = 'pokemon-splendor-seat';
 const inviteCode = () => (new URLSearchParams(window.location.search).get('room') || '').toUpperCase().slice(0, 4);
 
 export default function App() {

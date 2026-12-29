@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Stone from './Stone';
 import Creature from './Creature';
 import CreatureCard, { CardBack } from './CreatureCard';
 import { Confetti, EvolveMoment, Flights, TurnBanner, TurnClock } from './Motion';
-import { MyArea, Opponent } from './PlayerArea';
+import { MyArea, MyStrip, Opponent, PlayerCards } from './PlayerArea';
 import { COLOURS, GAME_NAME, STONES, TIERS, WILD, sortedCost, sum } from '../theme';
 
 const ROWS = ['tier3', 'tier2', 'tier1'];
@@ -27,12 +27,19 @@ export default function Game({ game, room, send, onStart, onLeave }) {
   const { you } = game;
   const me = game.players.find((p) => p.id === you.id);
   const [picked, setPicked] = useState([]);
-  const [target, setTarget] = useState(null); // { card } or { deck }
+  const [target, setTarget] = useState(null); // { cardId } or { deck }
   const [returning, setReturning] = useState({});
+  const [viewing, setViewing] = useState(null); // whose cards are open
+  const closeViewer = useCallback(() => setViewing(null), []);
 
   const clear = () => { setPicked([]); setTarget(null); setReturning({}); };
-  // Any move, by anyone, can change what is on the table.
-  useEffect(clear, [game]);
+  // Any move can change what is on the table. A card you are only reading stays
+  // open while others play, until it is taken.
+  useEffect(() => {
+    setPicked([]);
+    setReturning({});
+    if (game.lastAction?.playerId === game.you.id) setTarget(null);
+  }, [game]);
 
   const acting = you.isTurn && game.step === 'action';
   const discarding = you.isTurn && game.step === 'discard';
@@ -40,6 +47,8 @@ export default function Game({ game, room, send, onStart, onLeave }) {
   const current = game.players.find((p) => p.id === game.currentPlayerId);
   const cards = [...Object.values(game.display).flat(), ...me.reserved, ...me.caught];
   const cardById = (id) => cards.find((card) => card.id === id);
+  const chosenCard = target?.cardId && [...Object.values(game.display).flat(), ...me.reserved].find((card) => card.id === target.cardId);
+  const viewed = game.players.find((p) => p.id === viewing);
 
   const available = COLOURS.filter((type) => game.tokenSupply[type] > 0).length;
   const needed = Math.min(3, available);
@@ -69,6 +78,15 @@ export default function Game({ game, room, send, onStart, onLeave }) {
 
   const renderActions = () => {
     if (game.phase === 'finished') return <p>The game is over.</p>;
+    if (!you.isTurn && chosenCard) {
+      return (
+        <>
+          <span className="preview"><CreatureCard card={chosenCard} /></span>
+          <p><strong>{chosenCard.name}</strong> costs {sortedCost(chosenCard.cost).map(([t, n]) => <StoneCount key={t} type={t} count={n} />)}</p>
+          <button className="btn btn-quiet" onClick={clear}>Close</button>
+        </>
+      );
+    }
     if (!you.isTurn) return <p><strong>{current.name}</strong> is choosing<span className="dots"><i>.</i><i>.</i><i>.</i></span></p>;
 
     if (discarding) {
@@ -86,7 +104,7 @@ export default function Game({ game, room, send, onStart, onLeave }) {
     if (evolving) {
       return (
         <>
-          <p>You can evolve one creature.</p>
+          <p>You can evolve one Pokémon.</p>
           {you.evolutions.map(({ fromId, toId }) => (
             <button key={fromId + toId} className="btn" data-evolve={toId}
               onClick={() => send({ type: 'evolve_pokemon', fromId, toId })}>
@@ -99,12 +117,13 @@ export default function Game({ game, room, send, onStart, onLeave }) {
     }
 
     const full = me.reserved.length >= 3;
-    if (target?.card) {
-      const { card } = target;
+    if (chosenCard) {
+      const card = chosenCard;
       const payment = you.payments[card.id];
       const reservable = !SPECIAL.includes(card.tier) && !me.reserved.includes(card);
       return (
         <>
+          <span className="preview"><CreatureCard card={card} /></span>
           <p><strong>{card.name}</strong>{' '}
             {!payment && 'is out of reach for now.'}
             {payment && sum(payment) === 0 && 'is free with your bonuses.'}
@@ -161,9 +180,9 @@ export default function Game({ game, room, send, onStart, onLeave }) {
     <CreatureCard
       key={card.id}
       card={card}
-      selected={target?.card?.id === card.id}
+      selected={chosenCard?.id === card.id}
       glow={(acting && !!you.payments[card.id]) || evolveTargets.includes(card.id)}
-      onClick={() => acting && choose({ card })}
+      onClick={() => choose({ cardId: card.id })}
     />
   );
 
@@ -185,7 +204,8 @@ export default function Game({ game, room, send, onStart, onLeave }) {
         </div>
         <div className="opponents" aria-label="Opponents">
           {game.players.filter((p) => p.id !== you.id).map((player) => (
-            <Opponent key={player.id} player={player} seat={seatOf(player.id)} active={player.id === game.currentPlayerId}>
+            <Opponent key={player.id} player={player} seat={seatOf(player.id)} active={player.id === game.currentPlayerId}
+              onOpen={() => setViewing(player.id)}>
               {clockFor(player.id)}
             </Opponent>
           ))}
@@ -234,12 +254,19 @@ export default function Game({ game, room, send, onStart, onLeave }) {
         })}
       </aside>
 
-      <div className={`actions ${you.isTurn ? 'is-active' : ''}`}>{renderActions()}</div>
+      <div className={`actions ${you.isTurn ? 'is-active' : ''}`}>
+        {renderActions()}
+        <MyStrip me={me} returning={discarding ? returning : null} onStone={returnStone} />
+      </div>
 
       <MyArea me={me} acting={acting} payments={you.payments} returning={discarding ? returning : null}
-        onStone={returnStone} selectedId={target?.card?.id} onCard={(card) => acting && choose({ card })}>
+        onStone={returnStone} selectedId={chosenCard?.id} onCard={(card) => choose({ cardId: card.id })} onOpen={() => setViewing(you.id)}>
         {clockFor(you.id)}
       </MyArea>
+
+      {viewed && game.phase !== 'finished' && (
+        <PlayerCards player={viewed} isMe={viewed.id === you.id} isTurn={you.isTurn} onClose={closeViewer} />
+      )}
 
       <Flights action={game.lastAction} gameId={game.id} players={game.players} />
       <TurnBanner game={game} />

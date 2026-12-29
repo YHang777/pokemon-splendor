@@ -5,6 +5,6 @@ jest.mock('socket.io-client', () => () => ({ on: jest.fn(), off: jest.fn(), clos
 
 test('opens on the name form', () => {
   render(<App />);
-  expect(screen.getByRole('heading', { name: 'Wildbond' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Pokemon Splendor' })).toBeInTheDocument();
   expect(screen.getByLabelText('Your name')).toBeInTheDocument();
 });
