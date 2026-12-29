@@ -42,7 +42,6 @@ export function useTalkState(socketRef, room, myId) {
     });
     // Straight from the socket: every change matters, and React may skip some.
     socket.on('room-updated', engine.sync);
-    socket.on('signal', engine.signal);
     socket.on('sound', engine.receive);
     socket.on('chat-history', (all) => setMessages(all));
     socket.on('chat-message', (message) => {
@@ -103,11 +102,10 @@ export function VoiceMark({ id }) {
   if (!player?.voice) return null;
   const { voice } = talk;
   const talking = !!voice.talking[id];
-  const failed = !!voice.problems[id];
-  const label = failed ? 'Voice can’t connect' : player.muted ? 'Muted' : talking ? 'Talking' : 'In voice chat';
+  const label = player.muted ? 'Muted' : talking ? 'Talking' : 'In voice chat';
   return (
-    <span className={`voice-mark ${talking ? 'is-talking' : ''} ${player.muted ? 'is-muted' : ''} ${failed ? 'is-failed' : ''}`} role="img" aria-label={label} title={label}>
-      <Icon name={player.muted || failed ? 'off' : 'mic'} />
+    <span className={`voice-mark ${talking ? 'is-talking' : ''} ${player.muted ? 'is-muted' : ''}`} role="img" aria-label={label} title={label}>
+      <Icon name={player.muted ? 'off' : 'mic'} />
     </span>
   );
 }
@@ -169,8 +167,6 @@ function Meter({ engine, active }) {
 function VoicePanel() {
   const { room, voice, engine } = useTalk();
   const inVoice = room.players.filter((p) => p.voice);
-  const others = voice.on ? inVoice.filter((p) => voice.routes[p.id]) : [];
-  const failed = inVoice.filter((p) => voice.problems[p.id]);
   return (
     <section className="voice" aria-label="Voice chat">
       <header>
@@ -205,10 +201,9 @@ function VoicePanel() {
           </select>
         </label>
       )}
-      {others.length > 0 && <p>{others.map((p) => `${p.name}: ${voice.routes[p.id] === 'direct' ? 'direct' : 'through the server'}`).join(' · ')}</p>}
+      {voice.on && <p>{inVoice.length > 1 ? 'A pulsing circle means that person’s voice is reaching you.' : 'Nobody else has joined voice yet.'}</p>}
       {voice.on && voice.unheard && <p className="voice-error" role="alert">No sound is coming from this microphone. Check its mute button{voice.mics.length > 1 ? ', or choose another one above' : ''}.</p>}
       {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
-      {failed.length > 0 && <p className="voice-error" role="alert">Can’t reach {failed.map((p) => p.name).join(', ')}. One of your networks may block voice chat.</p>}
     </section>
   );
 }

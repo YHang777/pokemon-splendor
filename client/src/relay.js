@@ -1,8 +1,7 @@
-// Carries voice through the game server, for networks that block direct
-// connections. Speech is made small first: 16,000 samples a second, one byte each.
+// Turns voices into small pieces for the game server, and back. Speech is made small first: 16,000 samples a second, one byte each.
 const RATE = 16000;
 const CHUNK = RATE / 10; // a tenth of a second
-const DELAY = 0.16; // seconds kept in hand, so an uneven network doesn't crackle
+const DELAY = 0.2; // seconds kept in hand, so an uneven network doesn't crackle
 
 // Runs beside the page: averages the microphone down to 16,000 samples a second.
 const WORKLET = `
@@ -52,15 +51,16 @@ export async function capture(sound, stream, onChunk) {
   return () => { node.port.onmessage = null; source.disconnect(); node.disconnect(); };
 }
 
-// Plays one person's chunks one after another.
-export function speaker(sound) {
+// Plays one person's chunks one after another. `where()` gives the sound to use.
+export function speaker(where) {
   let next = 0;
   return {
-    play(bytes) {
-      const samples = grow(bytes);
+    play(samples) {
+      const sound = where();
+      if (sound.state !== 'running') sound.resume().catch(() => {});
       const now = sound.currentTime;
       if (next < now) next = now + DELAY; // the first words, or after a gap
-      if (next > now + 0.7) return; // too far behind: skip ahead
+      if (next > now + 0.8) return; // too far behind: skip ahead
       const buffer = sound.createBuffer(1, samples.length, RATE);
       buffer.getChannelData(0).set(samples);
       const source = sound.createBufferSource();

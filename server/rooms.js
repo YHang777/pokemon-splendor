@@ -18,9 +18,7 @@ const DEFAULTS = {
   maxMessages: 80, // from one page in 10 seconds
   maxSounds: 200, // tenths of a second of voice from one page in 10 seconds
   maxWrongCodes: 15, // from one page, so codes can't be guessed
-  maxChat: 10, // messages from one page in 10 seconds
-  // Helps players' browsers find each other for voice chat.
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  maxChat: 10 // messages from one page in 10 seconds
 };
 
 const SOUND_BYTES = 2000; // the most in one piece of voice
@@ -268,8 +266,7 @@ module.exports = function attachRooms(io, options = {}) {
         rooms: roomList(),
         room: room ? roomInfo(room) : null,
         game: room?.game ? gameView(room, player) : null,
-        lanAddress: config.online ? null : lanAddress(),
-        iceServers: config.iceServers
+        lanAddress: config.online ? null : lanAddress()
       });
       if (room) {
         socket.emit('chat-history', room.chat);
@@ -380,8 +377,7 @@ module.exports = function attachRooms(io, options = {}) {
       else say(room, text, player);
     });
 
-    // Voice goes straight between browsers where it can. The server says who is
-    // in, and passes on the messages two browsers need to find each other.
+    // Joining, leaving or muting voice chat.
     on('voice', (data) => {
       const room = roomOf(player);
       if (!room) return;
@@ -390,20 +386,12 @@ module.exports = function attachRooms(io, options = {}) {
       sendRoom(room);
     });
 
-    on('signal', (data) => {
-      const other = roomOf(player)?.players.find(({ id }) => id === data?.to);
-      if (!player.voice || !other?.voice || other === player) return;
-      if (!['offer', 'answer'].includes(data.type) || typeof data.sdp !== 'string') return;
-      io.to(channel(other)).emit('signal', { from: player.id, type: data.type, sdp: data.sdp });
-    });
-
-    // Voice itself, for browsers that can't reach each other. It is never kept.
+    // A piece of someone's voice, passed on to everyone else in voice. Never kept.
     on('sound', (data) => {
       const room = roomOf(player);
-      if (!room || !player.voice || !Array.isArray(data?.to)) return;
-      if (!Buffer.isBuffer(data.data) || data.data.length > SOUND_BYTES) return;
-      room.players.filter((other) => other !== player && other.voice && data.to.includes(other.id)).forEach((other) => {
-        io.to(channel(other)).emit('sound', { from: player.id, data: data.data });
+      if (!room || !player.voice || !Buffer.isBuffer(data) || data.length > SOUND_BYTES) return;
+      room.players.filter((other) => other !== player && other.voice).forEach((other) => {
+        io.to(channel(other)).emit('sound', { from: player.id, data });
       });
     });
 

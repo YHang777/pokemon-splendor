@@ -338,36 +338,6 @@ test('chat reaches the room, is kept for refreshes, and says who left', async (t
   assert.ok(!texts(outsider).some((text) => /hello|spam|Ann/.test(text)));
 });
 
-test('voice messages only pass between people talking in the same room', async (t) => {
-  const { join, host } = await setup(t);
-  const a = await host('Ann');
-  const b = await join('Ben');
-  const c = await host('Cy');
-  b.send('join-room', a.room.code);
-  await until(() => a.room.players.length === 2, 'joined');
-  const heard = { a: [], b: [], c: [] };
-  a.socket.on('signal', (s) => heard.a.push(s));
-  b.socket.on('signal', (s) => heard.b.push(s));
-  c.socket.on('signal', (s) => heard.c.push(s));
-  const offer = (to) => ({ to: to.session.id, type: 'offer', sdp: 'v=0' });
-  a.send('signal', offer(b)); // nobody is in voice yet
-  a.send('voice', { on: true });
-  c.send('voice', { on: true });
-  await until(() => b.room.players[0].voice, 'Ann in voice');
-  a.send('signal', offer(b)); // Ben is not in voice
-  a.send('signal', offer(c)); // another room
-  b.send('voice', { on: true, muted: true });
-  await until(() => a.room.players[1].voice && a.room.players[1].muted, 'Ben in voice');
-  a.send('signal', { ...offer(b), type: 'other' });
-  a.send('signal', { to: b.session.id, type: 'offer', sdp: 5 });
-  a.send('signal', offer(b));
-  await until(() => heard.b.length > 0, 'offer passed on');
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  assert.deepEqual(heard, { a: [], b: [{ from: a.session.id, type: 'offer', sdp: 'v=0' }], c: [] });
-  a.socket.close();
-  await until(() => !b.room.players[0].voice, 'out of voice when gone');
-});
-
 test('voice passes through the server only to people talking in the same room', async (t) => {
   const { join, host } = await setup(t, { maxSounds: 12 });
   const a = await host('Ann');
@@ -379,19 +349,21 @@ test('voice passes through the server only to people talking in the same room', 
   await until(() => a.room.players.length === 3, 'joined');
   const heard = [];
   [a, b, c, d].forEach((page) => page.socket.on('sound', (s) => heard.push([page.session.name, s.from, [...s.data]])));
-  const to = [a, b, c, d].map((page) => page.session.id);
-  a.send('sound', { to, data: Buffer.from([1]) }); // not in voice yet
+  a.send('sound', Buffer.from([1])); // not in voice yet
   [a, b, d].forEach((page) => page.send('voice', { on: true }));
   await until(() => a.room.players.filter((p) => p.voice).length === 2 && d.room.players[0].voice, 'in voice');
-  a.send('sound', { to: [c.session.id], data: Buffer.from([2]) }); // Cy is not in voice
-  a.send('sound', { to, data: Buffer.alloc(3000) });
-  a.send('sound', { to, data: 'text' });
-  a.send('sound', { to: 'everyone', data: Buffer.from([3]) });
-  a.send('sound', { to, data: Buffer.from([4, 5]) });
+  c.send('sound', Buffer.from([2])); // Cy is not in voice
+  a.send('sound', { to: [d.session.id], data: Buffer.from([2]) });
+  a.send('sound', Buffer.alloc(3000));
+  a.send('sound', 'text');
+  a.send('sound');
+  a.send('sound', Buffer.from([4, 5]));
   await until(() => heard.length > 0, 'voice passed on');
-  for (let i = 0; i < 30; i += 1) a.send('sound', { to, data: Buffer.from([9]) });
+  for (let i = 0; i < 30; i += 1) a.send('sound', Buffer.from([9]));
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.deepEqual(heard[0].slice(1), [a.session.id, [4, 5]]);
   assert.equal(heard.length, 7); // the first, and six more before the limit of 12
   assert.ok(a.socket.connected);
+  a.socket.close();
+  await until(() => !b.room.players[0].voice, 'out of voice when gone');
 });

@@ -28,16 +28,22 @@ export default function SoundMenu() {
   const toggle = () => {
     if (place) { setPlace(null); return; }
     const rect = button.current.getBoundingClientRect();
-    const right = Math.max(10, Math.min(window.innerWidth - rect.right, window.innerWidth - 250));
+    const right = Math.max(10, Math.min(window.innerWidth - rect.right, window.innerWidth - 290));
     setPlace(rect.bottom + 170 > window.innerHeight ? { right, bottom: window.innerHeight - rect.top + 8 } : { right, top: rect.bottom + 8 });
   };
   const silent = levels.music === 0 && levels.effects === 0;
+  const change = (name, value) => {
+    setLevel(name, Math.max(0, Math.min(100, value)));
+    if (name === 'effects') play('message');
+  };
   const slider = (name, label) => (
-    <label>
-      <span>{label}<b>{levels[name] === 0 ? 'Off' : `${levels[name]}%`}</b></span>
-      <input type="range" min="0" max="100" step="1" value={levels[name]} style={{ '--part': `${levels[name]}%` }}
-        onChange={(e) => { setLevel(name, Number(e.target.value)); if (name === 'effects') play('message'); }} />
-    </label>
+    <div className="volume">
+      <label htmlFor={`volume-${name}`}>{label}<b>{levels[name] === 0 ? 'Off' : `${levels[name]}%`}</b></label>
+      <button type="button" onClick={() => change(name, levels[name] - 1)} disabled={levels[name] === 0} aria-label={`${label} down 1%`}>−</button>
+      <input id={`volume-${name}`} type="range" min="0" max="100" step="1" value={levels[name]} style={{ '--part': `${levels[name]}%` }}
+        onChange={(e) => change(name, Number(e.target.value))} />
+      <button type="button" onClick={() => change(name, levels[name] + 1)} disabled={levels[name] === 100} aria-label={`${label} up 1%`}>+</button>
+    </div>
   );
   return (
     <>
@@ -51,7 +57,6 @@ export default function SoundMenu() {
         <div className="sound-menu" ref={menu} style={place} role="dialog" aria-label="Sound">
           {slider('music', 'Music')}
           {slider('effects', 'Sound effects')}
-          <p>Music gets quieter while anyone talks.</p>
         </div>, document.body)}
     </>
   );

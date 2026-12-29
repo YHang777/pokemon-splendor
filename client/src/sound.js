@@ -4,7 +4,8 @@ import { SONGS } from './songs';
 
 const KEY = 'pokemon-splendor-sound';
 const STANDARD = { music: 10, effects: 45 }; // percent
-const QUIET = { idle: 1, call: 0.6, talking: 0.15 }; // music, so voices always win
+const MUSIC_TOP = 0.05; // music at 100%: it plays for hours, so it stays well below voices
+const SCALE = 2; // music levels saved before MUSIC_TOP meant something much louder
 
 const Context = window.AudioContext || window.webkitAudioContext;
 const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -13,7 +14,7 @@ function savedLevels() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
     const level = (name) => (saved?.[name] >= 0 && saved[name] <= 100 ? saved[name] : STANDARD[name]);
-    return { music: level('music'), effects: level('effects') };
+    return { music: saved?.scale === SCALE ? level('music') : STANDARD.music, effects: level('effects') };
   } catch { return { ...STANDARD }; }
 }
 
@@ -25,7 +26,6 @@ let levels = savedLevels();
 let context = null;
 let musicBus = null;
 let effectsBus = null;
-let voices = 'idle';
 let song = null; // the one wanted now
 let playing = null; // { name, source, gain }
 const songs = {}; // name -> promise of its sound
@@ -171,25 +171,19 @@ async function playSong() {
 
 function applyLevels() {
   if (!context) return;
-  // Drop quickly when someone speaks, and come back gently.
-  const speed = voices === 'talking' ? 0.05 : 0.5;
-  musicBus.gain.setTargetAtTime(strength(levels.music) * QUIET[voices], context.currentTime, speed);
-  effectsBus.gain.setTargetAtTime(strength(levels.effects) * (voices === 'talking' ? 0.35 : 1), context.currentTime, speed);
+  musicBus.gain.setTargetAtTime(strength(levels.music) * MUSIC_TOP, context.currentTime, 0.1);
+  effectsBus.gain.setTargetAtTime(strength(levels.effects), context.currentTime, 0.1);
 }
 
 export function setSong(name) { song = name; playSong(); }
 
-// 'idle', 'call' while in voice chat, or 'talking' while anyone speaks.
-export function setVoices(next) {
-  if (next === voices) return;
-  voices = next;
-  applyLevels();
-}
+// The sound the whole page plays through, once there has been a tap.
+export const output = () => context;
 
 export const getLevels = () => levels;
 export function setLevel(name, value) {
   levels = { ...levels, [name]: value };
-  try { localStorage.setItem(KEY, JSON.stringify(levels)); } catch { /* storage can be blocked */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...levels, scale: SCALE })); } catch { /* storage can be blocked */ }
   applyLevels();
   playSong();
   listeners.forEach((listener) => listener());

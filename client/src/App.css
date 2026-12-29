@@ -242,7 +242,7 @@ span.card { cursor: default; }
 .voice-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #dff5e5; color: #2a8f55; }
 .voice-mark .icon { width: 14px; height: 14px; }
 .voice-mark.is-talking { background: #35b46a; color: #fff; animation: ripple .9s ease-out infinite; }
-.voice-mark.is-muted, .voice-mark.is-failed { background: #ffe1e5; color: #c22b4d; }
+.voice-mark.is-muted { background: #ffe1e5; color: #c22b4d; }
 
 .talk {
   position: fixed; z-index: 45; right: 14px; bottom: 14px; width: 350px; height: min(620px, calc(100vh - 28px)); display: flex; flex-direction: column; overflow: hidden;
@@ -315,10 +315,12 @@ span.card { cursor: default; }
 .btn-leave { background: #ff7b8f; }
 .btn-leave:hover:not(:disabled) { background: #ff93a4; }
 
-.sound-menu { position: fixed; z-index: 47; width: 240px; display: grid; gap: 12px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 18px; background: var(--cream); box-shadow: 0 6px 0 rgb(43 47 85 / .35); animation: arrive .2s; }
-.sound-menu label { display: grid; gap: 4px; font-weight: 700; }
-.sound-menu label span { display: flex; justify-content: space-between; }
-.sound-menu p { font-size: 12.500px; color: var(--soft); }
+.sound-menu { position: fixed; z-index: 47; width: 280px; display: grid; gap: 12px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 18px; background: var(--cream); box-shadow: 0 6px 0 rgb(43 47 85 / .35); animation: arrive .2s; }
+.volume { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center; gap: 4px 10px; }
+.volume label { grid-column: 1 / -1; display: flex; justify-content: space-between; font-weight: 700; }
+.volume button { width: 34px; height: 34px; padding: 0 0 3px; border: 2.500px solid var(--ink); border-radius: 50%; background: #fff; font: 900 20px/1 var(--black); cursor: pointer; }
+.volume button:active:not(:disabled) { background: var(--sun); }
+.volume button:disabled { opacity: .4; }
 .sound-menu input { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: linear-gradient(90deg, var(--sun) var(--part), #dcdccf 0) center / 100% 10px no-repeat; border-radius: 6px; cursor: pointer; }
 .sound-menu input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 2.500px solid var(--ink); border-radius: 50%; background: #fff; }
 .sound-menu input::-moz-range-thumb { width: 20px; height: 20px; border: 2.500px solid var(--ink); border-radius: 50%; background: #fff; }
