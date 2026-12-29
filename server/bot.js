@@ -37,7 +37,7 @@ function chooseDiscard(view, me, targets) {
 }
 
 function chooseReserve(view, me, targets) {
-  if (me.reserved.length >= 3) return null;
+  if (me.reserved.length >= view.rules.reserveLimit) return null;
   const target = targets.find(({ card }) => card.tier.startsWith('tier') && !me.reserved.includes(card));
   if (target) return { type: 'reserve_card', cardId: target.card.id };
   const tier = ['tier1', 'tier2', 'tier3'].find((t) => view.deckCounts[t] > 0);
@@ -78,7 +78,7 @@ function chooseMove(view) {
   const catchable = targets.filter(({ card }) => view.you.payments[card.id])
     .sort((a, b) => worth(b.card) - worth(a.card));
   if (catchable.length) return { type: 'catch_pokemon', cardId: catchable[0].card.id };
-  if (sum(me.tokens) >= 9) {
+  if (sum(me.tokens) >= view.rules.tokenLimit - 1) {
     const reserve = chooseReserve(view, me, targets);
     if (reserve) return reserve;
   }

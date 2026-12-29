@@ -14,7 +14,7 @@ const ACTIONS = {
 
 const PHASES = { PLAYING: 'playing', FINISHED: 'finished' };
 
-// A turn is: one main action -> discard down to 10 -> optionally evolve once.
+// A turn is: one main action -> discard down to the limit -> optionally evolve.
 const STEPS = { ACTION: 'action', DISCARD: 'discard', EVOLVE: 'evolve' };
 
 const WILD = BALL_TYPES.MASTER;
@@ -24,9 +24,18 @@ const SPECIAL = [TIERS.RARE, TIERS.LEGENDARY];
 
 const TOKENS_BY_PLAYERS = { 2: 4, 3: 5, 4: 7 };
 const WILD_TOKENS = 5;
-const TOKEN_LIMIT = 10;
-const RESERVE_LIMIT = 3;
-const TARGET_POINTS = 18;
+const QUIET_ROUNDS = 10; // with nothing caught, reserved or evolved, the game ends
+
+// What the host may change before a game. The first value is the standard rule.
+const RULE_CHOICES = {
+  targetPoints: [18, 12, 24, 30],
+  tokenLimit: [10, 8, 12, 15],
+  reserveLimit: [3, 1, 2, 5],
+  evolutions: [1, 0] // per turn; 0 means as many as you can
+};
+const STANDARD_RULES = Object.fromEntries(Object.entries(RULE_CHOICES).map(([name, [standard]]) => [name, standard]));
+const isRule = (name, value) =>
+  Object.prototype.hasOwnProperty.call(RULE_CHOICES, name) && RULE_CHOICES[name].includes(value);
 
 const fail = (error) => ({ success: false, error });
 const ok = () => ({ success: true });
@@ -42,7 +51,7 @@ function shuffle(cards) {
   return result;
 }
 
-function initializeGame(players) {
+function initializeGame(players, rules) {
   const decks = {};
   const display = {};
   Object.values(TIERS).forEach((tier) => {
@@ -56,6 +65,8 @@ function initializeGame(players) {
 
   return {
     id: uuidv4(),
+    rules: { ...STANDARD_RULES, ...rules },
+    quietTurns: 0,
     phase: PHASES.PLAYING,
     step: STEPS.ACTION,
     round: 1,
@@ -120,7 +131,7 @@ function evolutionsFor(game, player) {
 }
 
 const canReserve = (game, player) =>
-  player.reserved.length < RESERVE_LIMIT &&
+  player.reserved.length < game.rules.reserveLimit &&
   RESERVABLE.some((tier) => game.display[tier].length + game.decks[tier].length > 0);
 
 // Passing is only for the rare case where nothing else is possible.
@@ -179,7 +190,8 @@ const handlers = {
 
   // Pass cardId for a face-up card, or tier for the top of that deck.
   [ACTIONS.RESERVE](game, player, { cardId, tier }) {
-    if (player.reserved.length >= RESERVE_LIMIT) return fail('You already hold 3 reserved cards');
+    const { reserveLimit } = game.rules;
+    if (player.reserved.length >= reserveLimit) return fail(`You can only hold ${reserveLimit} reserved ${reserveLimit === 1 ? 'card' : 'cards'}`);
     let card;
     if (cardId) {
       card = visibleCards(game).find((candidate) => candidate.id === cardId);
@@ -232,7 +244,7 @@ function discard(player, game, tokens) {
     Object.prototype.hasOwnProperty.call(player.tokens, type) &&
     Number.isInteger(n) && n >= 0 && n <= player.tokens[type]);
   if (!valid) return fail('You cannot return those tokens');
-  const excess = sum(player.tokens) - TOKEN_LIMIT;
+  const excess = sum(player.tokens) - game.rules.tokenLimit;
   if (sum(Object.fromEntries(entries)) !== excess) return fail(`Return exactly ${excess} tokens`);
   entries.forEach(([type, n]) => {
     player.tokens[type] -= n;
@@ -267,9 +279,16 @@ function finish(game) {
   game.winnerIds = active.filter((player) => compare(player, best) === 0).map((player) => player.id);
 }
 
+// With high targets the cards can run out before anyone gets there.
+function isStuck(game) {
+  const noCards = visibleCards(game).length === 0 && game.players.every((player) => player.left || player.reserved.length === 0);
+  return noCards || game.quietTurns >= QUIET_ROUNDS * game.players.filter((player) => !player.left).length;
+}
+
 function endTurn(game) {
   const current = game.players[game.currentPlayerIndex];
-  if (!current.left && pointsOf(current) >= TARGET_POINTS) game.finalRound = true;
+  if (!current.left && pointsOf(current) >= game.rules.targetPoints) game.finalRound = true;
+  game.quietTurns = ['take', 'pass'].includes(game.lastAction?.type) ? game.quietTurns + 1 : 0;
   game.step = STEPS.ACTION;
   game.turn += 1;
   let index = game.currentPlayerIndex;
@@ -277,7 +296,7 @@ function endTurn(game) {
     index += 1;
     if (index === game.players.length) {
       // Everyone has now had the same number of turns.
-      if (game.finalRound) return finish(game);
+      if (game.finalRound || isStuck(game)) return finish(game);
       index = 0;
       game.round += 1;
     }
@@ -287,10 +306,11 @@ function endTurn(game) {
 }
 
 // Move to the next step the player actually needs to act on.
-function advance(game, player, completed) {
-  if (completed === STEPS.ACTION && sum(player.tokens) > TOKEN_LIMIT) {
+function advance(game, player, completed, skipped) {
+  const mayEvolve = completed !== STEPS.EVOLVE || (game.rules.evolutions === 0 && !skipped);
+  if (completed === STEPS.ACTION && sum(player.tokens) > game.rules.tokenLimit) {
     game.step = STEPS.DISCARD;
-  } else if (completed !== STEPS.EVOLVE && evolutionsFor(game, player).length > 0) {
+  } else if (mayEvolve && evolutionsFor(game, player).length > 0) {
     game.step = STEPS.EVOLVE;
   } else {
     endTurn(game);
@@ -320,7 +340,7 @@ function processAction(game, playerId, action) {
       game.lastAction.seq = (lastAction?.seq || 0) + 1;
       game.log = [...game.log, game.lastAction].slice(-5);
     }
-    advance(game, player, step);
+    advance(game, player, step, action.type === ACTIONS.SKIP_EVOLVE);
   }
   return result;
 }
@@ -355,6 +375,7 @@ function viewFor(game, viewerId) {
   }
   return {
     id: game.id,
+    rules: game.rules,
     phase: game.phase,
     step: game.step,
     round: game.round,
@@ -384,14 +405,14 @@ function viewFor(game, viewerId) {
       isTurn,
       payments,
       evolutions: isTurn && game.step === STEPS.EVOLVE ? evolutionsFor(game, viewer) : [],
-      excessTokens: Math.max(0, sum(viewer.tokens) - TOKEN_LIMIT),
+      excessTokens: Math.max(0, sum(viewer.tokens) - game.rules.tokenLimit),
       mustPass: isTurn && game.step === STEPS.ACTION && mustPass(game, viewer)
     }
   };
 }
 
 module.exports = {
-  ACTIONS, PHASES, STEPS, COLOURS, WILD,
+  ACTIONS, PHASES, STEPS, COLOURS, WILD, RULE_CHOICES, STANDARD_RULES, isRule,
   initializeGame, processAction, removePlayer, viewFor,
   paymentFor, pointsOf, bonusesOf, evolutionsFor
 };

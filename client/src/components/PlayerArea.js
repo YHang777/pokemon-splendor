@@ -1,18 +1,14 @@
 import React, { useEffect } from 'react';
 import Stone from './Stone';
 import CreatureCard, { CardBack, MiniCard } from './CreatureCard';
+import { Avatar } from './Avatar';
+import { VoiceMark } from './Talk';
 import { COLOURS, STONES, WILD, sum } from '../theme';
-
-export const Avatar = ({ player }) => (
-  <span className="avatar" style={{ '--hue': [...player.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7) }}>
-    {player.isBot ? '⚙' : player.name[0].toUpperCase()}
-  </span>
-);
 
 const cardCount = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
 // Everything a player has on the table, as you could see it in person.
-export function PlayerCards({ player, isMe, isTurn, onClose }) {
+export function PlayerCards({ rules, player, isMe, isTurn, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -25,7 +21,7 @@ export function PlayerCards({ player, isMe, isTurn, onClose }) {
       <div className="viewer-panel" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{isMe ? 'Your cards' : `${player.name}'s cards`}{isTurn && <small>It's your turn</small>}</h2>
-          <span className="score">{player.points}<small>/18</small></span>
+          <span className="score">{player.points}<small>/{rules.targetPoints}</small></span>
           <button className="btn" autoFocus onClick={onClose}>Close</button>
         </header>
         <div className="viewer-body">
@@ -43,7 +39,7 @@ export function PlayerCards({ player, isMe, isTurn, onClose }) {
             ? <div className="viewer-cards">{caught.map((card) => <CreatureCard key={card.id} card={card} />)}</div>
             : <p>No Pokémon caught yet.</p>}
           {player.tuckedCount > 0 && <p>{player.tuckedCount} evolved, tucked under their next stage.</p>}
-          <h3>Reserved ({player.reserved.length}/3)</h3>
+          <h3>Reserved ({player.reserved.length}/{rules.reserveLimit})</h3>
           {player.reserved.length > 0
             ? <div className="viewer-cards">{player.reserved.map((card, i) => (card.hidden && !isMe
               ? <CardBack key={i} tier={card.tier} /> : <CreatureCard key={card.id} card={card} />))}</div>
@@ -56,7 +52,7 @@ export function PlayerCards({ player, isMe, isTurn, onClose }) {
 
 // Your tokens and bonuses beside the action bar, for screens where your area
 // is further down the page.
-export function MyStrip({ me, returning, onStone }) {
+export function MyStrip({ rules, me, returning, onStone }) {
   return (
     <div className="strip" data-player={me.id}>
       {[...COLOURS, WILD].map((type) => {
@@ -72,7 +68,7 @@ export function MyStrip({ me, returning, onStone }) {
           </button>
         );
       })}
-      <span className="score">{me.points}<small>/18</small></span>
+      <span className="score">{me.points}<small>/{rules.targetPoints}</small></span>
     </div>
   );
 }
@@ -84,6 +80,7 @@ export function Opponent({ player, seat, active, onOpen, children }) {
       <header>
         <Avatar player={{ ...player, isBot: seat?.isBot }} />
         <h3>{player.name}{(player.left || away) && <small>{player.left ? 'left' : 'reconnecting…'}</small>}</h3>
+        <VoiceMark id={player.id} />
         {children}
         <span className="opponent-more">{cardCount(player.caught.length)} ›</span>
         <span className="score" title="Points"><span key={player.points} className="pop">{player.points}</span></span>
@@ -109,17 +106,18 @@ export function Opponent({ player, seat, active, onOpen, children }) {
   );
 }
 
-export function MyArea({ me, acting, payments, returning, onStone, selectedId, onCard, onOpen, children }) {
+export function MyArea({ rules, me, acting, payments, returning, onStone, selectedId, onCard, onOpen, children }) {
   return (
     <section className="mine" aria-label="Your area" data-player={me.id}>
       <header>
         <Avatar player={me} />
         <h2>{me.name}</h2>
+        <VoiceMark id={me.id} />
         <button type="button" className="mine-open" onClick={onOpen}>{cardCount(me.caught.length)} ›</button>
         {children}
-        <span className="score"><span key={me.points} className="pop">{me.points}</span><small>/18</small></span>
+        <span className="score"><span key={me.points} className="pop">{me.points}</span><small>/{rules.targetPoints}</small></span>
       </header>
-      <div className="progress"><span style={{ width: `${Math.min(100, (me.points / 18) * 100)}%` }} /></div>
+      <div className="progress"><span style={{ width: `${Math.min(100, (me.points / rules.targetPoints) * 100)}%` }} /></div>
       <div className="mine-stones">
         {[...COLOURS, WILD].map((type) => {
           const back = returning?.[type] || 0;
@@ -134,7 +132,7 @@ export function MyArea({ me, acting, payments, returning, onStone, selectedId, o
           );
         })}
       </div>
-      <p className="mine-note"><span>{sum(me.tokens)}/10 tokens</span><span>{me.tuckedCount} evolved</span></p>
+      <p className="mine-note"><span>{sum(me.tokens)}/{rules.tokenLimit} tokens</span><span>{me.tuckedCount} evolved</span></p>
       <div className="mine-cards">
         {COLOURS.map((type) => {
           const cards = me.caught.filter((card) => card.ballType === type);
@@ -148,12 +146,12 @@ export function MyArea({ me, acting, payments, returning, onStone, selectedId, o
           );
         })}
       </div>
-      <div className="mine-reserved">
+      <div className="mine-reserved" style={{ '--slots': Math.max(3, rules.reserveLimit) }}>
         {me.reserved.map((card) => (
           <CreatureCard key={card.id} card={card} selected={selectedId === card.id}
             glow={acting && !!payments[card.id]} onClick={() => onCard(card)} />
         ))}
-        {Array.from({ length: 3 - me.reserved.length }, (_, i) => <span key={i} className="empty-slot">Reserve</span>)}
+        {Array.from({ length: rules.reserveLimit - me.reserved.length }, (_, i) => <span key={i} className="empty-slot">Reserve</span>)}
       </div>
     </section>
   );

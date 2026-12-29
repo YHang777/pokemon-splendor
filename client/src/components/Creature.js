@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { canMove, perform } from './stage';
 
 // The pictures have solid white backgrounds. This clears the white that touches
 // the edges and adds a sticker outline, so a creature can stand in a scene.
@@ -40,7 +41,7 @@ function cutOut(img) {
       top = Math.min(top, y); bottom = Math.max(bottom, y);
     }
   }
-  if (right < left) return img.src;
+  if (right < left) return null;
   ctx.putImageData(pixels, 0, 0);
 
   const out = document.createElement('canvas');
@@ -56,17 +57,17 @@ function cutOut(img) {
   o.fillRect(0, 0, out.width, out.height);
   o.globalCompositeOperation = 'source-over';
   o.drawImage(work, BORDER - left, BORDER - top);
-  return out.toDataURL();
+  return out;
 }
 
 function load(file) {
   if (!cache.has(file)) {
     const url = `${process.env.PUBLIC_URL}/pokemon-images/${file}`;
-    const entry = { src: null };
+    const entry = { src: null, art: null };
     entry.promise = new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => { entry.src = cutOut(img); resolve(entry.src); };
-      img.onerror = () => { entry.src = url; resolve(url); };
+      img.onload = () => { entry.art = cutOut(img); entry.src = entry.art ? entry.art.toDataURL() : url; resolve(entry); };
+      img.onerror = () => { entry.src = url; resolve(entry); };
       img.src = url;
     });
     cache.set(file, entry);
@@ -74,12 +75,22 @@ function load(file) {
   return cache.get(file);
 }
 
-export default function Creature({ image, alt = '' }) {
-  const [src, setSrc] = useState(() => load(image).src);
+function Moving({ image, art, alt, leapAfter }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => perform(ref.current, image, art, leapAfter), [image, art, leapAfter]);
+  return <canvas ref={ref} className="creature is-moving" role="img" aria-label={alt} />;
+}
+
+// `moving` brings the picture to life (see stage.js), for the big moments. Its
+// first leap comes after `leapAfter` seconds.
+export default function Creature({ image, alt = '', moving, leapAfter = 1 }) {
+  const [shown, setShown] = useState(() => load(image));
   useEffect(() => {
     let live = true;
-    load(image).promise.then((ready) => { if (live) setSrc(ready); });
+    load(image).promise.then((ready) => { if (live) setShown({ ...ready }); });
     return () => { live = false; };
   }, [image]);
-  return src ? <img className="creature" src={src} alt={alt} draggable="false" /> : null;
+  if (!shown.src) return null;
+  if (moving && shown.art && canMove()) return <Moving image={image} art={shown.art} alt={alt} leapAfter={leapAfter} />;
+  return <img className="creature" src={shown.src} alt={alt} draggable="false" />;
 }

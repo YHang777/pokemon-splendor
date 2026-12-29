@@ -28,7 +28,7 @@ function createServer(options) {
   const server = http.createServer(app);
   const io = new Server(server, {
     cors: { origin: true },
-    maxHttpBufferSize: 1e4,
+    maxHttpBufferSize: 3e4, // room for one voice connection message
     allowRequest: (req, done) => done(null, isOurPage(req) && io.engine.clientsCount < MAX_CONNECTIONS)
   });
   const { rooms, players } = attachRooms(io, options);

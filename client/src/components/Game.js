@@ -4,6 +4,7 @@ import Creature from './Creature';
 import CreatureCard, { CardBack } from './CreatureCard';
 import { Confetti, EvolveMoment, Flights, TurnBanner, TurnClock } from './Motion';
 import { MyArea, MyStrip, Opponent, PlayerCards } from './PlayerArea';
+import { TalkButtons } from './Talk';
 import { COLOURS, GAME_NAME, STONES, TIERS, WILD, sortedCost, sum } from '../theme';
 
 const ROWS = ['tier3', 'tier2', 'tier1'];
@@ -23,8 +24,8 @@ function describeAction(game, a) {
   }
 }
 
-export default function Game({ game, room, send, onStart, onLeave }) {
-  const { you } = game;
+export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
+  const { you, rules } = game;
   const me = game.players.find((p) => p.id === you.id);
   const [picked, setPicked] = useState([]);
   const [target, setTarget] = useState(null); // { cardId } or { deck }
@@ -92,7 +93,7 @@ export default function Game({ game, room, send, onStart, onLeave }) {
     if (discarding) {
       return (
         <>
-          <p>You can keep 10 tokens. Tap {you.excessTokens} of yours to return.</p>
+          <p>You can keep {rules.tokenLimit} tokens. Tap {you.excessTokens} of yours to return.</p>
           <button className="btn" disabled={sum(returning) !== you.excessTokens}
             onClick={() => send({ type: 'discard_tokens', tokens: returning })}>
             Return {sum(returning)}/{you.excessTokens}
@@ -104,19 +105,19 @@ export default function Game({ game, room, send, onStart, onLeave }) {
     if (evolving) {
       return (
         <>
-          <p>You can evolve one Pokémon.</p>
+          <p>{rules.evolutions === 1 ? 'You can evolve one Pokémon.' : 'You can evolve as many Pokémon as you like.'}</p>
           {you.evolutions.map(({ fromId, toId }) => (
             <button key={fromId + toId} className="btn" data-evolve={toId}
               onClick={() => send({ type: 'evolve_pokemon', fromId, toId })}>
               {cardById(fromId).name} → {cardById(toId).name} (+{(cardById(toId).vp || 0) - (cardById(fromId).vp || 0)})
             </button>
           ))}
-          <button className="btn btn-quiet" onClick={() => send({ type: 'skip_evolve' })}>Skip</button>
+          <button className="btn btn-quiet" onClick={() => send({ type: 'skip_evolve' })}>{game.lastAction?.type === 'evolve' && game.lastAction.playerId === you.id ? 'Done' : 'Skip'}</button>
         </>
       );
     }
 
-    const full = me.reserved.length >= 3;
+    const full = me.reserved.length >= rules.reserveLimit;
     if (chosenCard) {
       const card = chosenCard;
       const payment = you.payments[card.id];
@@ -200,7 +201,7 @@ export default function Game({ game, room, send, onStart, onLeave }) {
       <header className="topbar">
         <div className="topbar-title">
           <h1>{GAME_NAME}</h1>
-          <p>Round {game.round}{game.finalRound && <strong> · Final round!</strong>}</p>
+          <p>Round {game.round} · First to {rules.targetPoints}{game.finalRound && <strong> · Final round!</strong>}</p>
         </div>
         <div className="opponents" aria-label="Opponents">
           {game.players.filter((p) => p.id !== you.id).map((player) => (
@@ -210,6 +211,7 @@ export default function Game({ game, room, send, onStart, onLeave }) {
             </Opponent>
           ))}
         </div>
+        <TalkButtons />
         <button className="btn btn-quiet" onClick={onLeave}>Leave</button>
       </header>
 
@@ -256,16 +258,16 @@ export default function Game({ game, room, send, onStart, onLeave }) {
 
       <div className={`actions ${you.isTurn ? 'is-active' : ''}`}>
         {renderActions()}
-        <MyStrip me={me} returning={discarding ? returning : null} onStone={returnStone} />
+        <MyStrip rules={rules} me={me} returning={discarding ? returning : null} onStone={returnStone} />
       </div>
 
-      <MyArea me={me} acting={acting} payments={you.payments} returning={discarding ? returning : null}
+      <MyArea rules={rules} me={me} acting={acting} payments={you.payments} returning={discarding ? returning : null}
         onStone={returnStone} selectedId={chosenCard?.id} onCard={(card) => choose({ cardId: card.id })} onOpen={() => setViewing(you.id)}>
         {clockFor(you.id)}
       </MyArea>
 
       {viewed && game.phase !== 'finished' && (
-        <PlayerCards player={viewed} isMe={viewed.id === you.id} isTurn={you.isTurn} onClose={closeViewer} />
+        <PlayerCards rules={rules} player={viewed} isMe={viewed.id === you.id} isTurn={you.isTurn} onClose={closeViewer} />
       )}
 
       <Flights action={game.lastAction} gameId={game.id} players={game.players} />
@@ -278,7 +280,7 @@ export default function Game({ game, room, send, onStart, onLeave }) {
           <div className="panel">
             <h2>{game.winnerIds.includes(you.id) ? 'You win!' : `${ranking[0].name} wins`}</h2>
             <div className="podium" aria-hidden="true">
-              {team.map((card, i) => <span key={card.id} style={{ '--i': i }}><Creature image={card.image} /></span>)}
+              {team.map((card, i) => <span key={card.id} style={{ '--i': i }}><Creature image={card.image} moving leapAfter={1.2 + i * 0.25} /></span>)}
             </div>
             <ol className="list ranking">
               {ranking.map((p, i) => (
@@ -286,9 +288,10 @@ export default function Game({ game, room, send, onStart, onLeave }) {
               ))}
             </ol>
             {room.host === you.id && room.players.length > 1
-              ? <button className="btn" onClick={onStart}>Play again</button>
+              ? <><button className="btn" onClick={onStart}>Play again</button><button className="btn btn-quiet" onClick={onRoom}>Change rules</button></>
               : room.players.length > 1 && <p>The host can start another game.</p>}
             <button className="btn btn-quiet" onClick={onLeave}>Leave</button>
+            <TalkButtons />
           </div>
         </div>
       )}

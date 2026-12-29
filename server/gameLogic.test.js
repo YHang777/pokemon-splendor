@@ -227,3 +227,61 @@ test('300 simulated games finish with every token and card accounted for', () =>
   }
   Object.entries(seen).forEach(([k, v]) => assert.ok(v > 0, `${k} never happened`));
 });
+
+test('host rules change the target, both limits and evolving', () => {
+  const start = (rules) => G.initializeGame([{ id: 'p0', name: 'A' }, { id: 'p1', name: 'B' }], rules);
+  assert.deepEqual(newGame().rules, G.STANDARD_RULES);
+  assert.ok(G.isRule('targetPoints', 24));
+  [['targetPoints', 19], ['constructor', 18], ['tokenLimit', '10'], [null, 1]].forEach(([n, v]) => assert.ok(!G.isRule(n, v)));
+
+  const high = start({ targetPoints: 24 });
+  own(high, 0, 'venusaur-1', 'dragonite-1', 'blastoise-1', 'nidoqueen-1');
+  Object.values(high.display).forEach((row) => { row.length = 0; });
+  assert.ok(G.pointsOf(high.players[0]) >= 18 && G.pointsOf(high.players[0]) < 24);
+  act(high, take3);
+  assert.equal(high.finalRound, false);
+
+  const tight = start({ tokenLimit: 8, reserveLimit: 1 });
+  assert.ok(act(tight, { type: A.RESERVE, tier: 'tier1' }).success);
+  act(tight, take3);
+  assert.match(act(tight, { type: A.RESERVE, tier: 'tier1' }).error, /1 reserved card$/);
+  Object.assign(tight.players[0].tokens, { heal: 3, quick: 2 });
+  act(tight, take3);
+  assert.equal(tight.step, 'discard');
+  assert.equal(G.viewFor(tight, 'p0').you.excessTokens, 1);
+
+  [[1, 'p1'], [0, 'p0']].forEach(([evolutions, next]) => {
+    const g = start({ evolutions });
+    own(g, 0, 'charmander-1', 'gastly-1', 'gastly-2', 'nidoran-1', 'squirtle-1', 'squirtle-2', 'machop-1', 'machop-2');
+    ['tier2', 'tier3'].forEach((t) => { g.display[t] = []; });
+    g.players[0].reserved.push(card('charmeleon-1'), card('charizard-1'));
+    act(g, take3);
+    assert.ok(act(g, { type: A.EVOLVE, fromId: cardId('charmander-1'), toId: cardId('charmeleon-1') }).success);
+    assert.equal(g.players[g.currentPlayerIndex].id, next);
+    if (evolutions === 0) {
+      assert.equal(g.step, 'evolve');
+      assert.ok(act(g, { type: A.SKIP_EVOLVE }).success);
+      assert.equal(g.currentPlayerIndex, 1);
+    }
+  });
+});
+
+test('the game ends when the cards run out, or nothing happens for 10 rounds', () => {
+  const empty = newGame();
+  own(empty, 1, 'gastly-1');
+  [empty.display, empty.decks].forEach((group) => Object.keys(group).forEach((tier) => { group[tier] = []; }));
+  act(empty, take3);
+  assert.equal(empty.phase, 'playing');
+  act(empty, { type: A.TAKE_DIFFERENT, ballTypes: ['poke', 'heal', 'quick'] });
+  assert.equal(empty.phase, 'finished');
+  assert.deepEqual(empty.winnerIds, ['p1']);
+
+  const quiet = newGame();
+  for (let turn = 1; turn <= 20; turn += 1) {
+    assert.equal(quiet.phase, 'playing');
+    quiet.players.forEach((p) => Object.keys(p.tokens).forEach((t) => { p.tokens[t] = 0; }));
+    G.COLOURS.forEach((t) => { quiet.tokenSupply[t] = 4; });
+    assert.ok(act(quiet, take3).success);
+  }
+  assert.equal(quiet.phase, 'finished');
+});

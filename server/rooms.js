@@ -16,8 +16,14 @@ const DEFAULTS = {
   online: false, // on a public site, rooms are joined only by code or link
   maxRooms: 200,
   maxMessages: 80, // from one page in 10 seconds
-  maxWrongCodes: 15 // from one page, so codes can't be guessed
+  maxWrongCodes: 15, // from one page, so codes can't be guessed
+  maxChat: 10, // messages from one page in 10 seconds
+  // Helps players' browsers find each other for voice chat. A relay ("turn:")
+  // server can be added here for networks that block direct connections.
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
 };
+
+const CHAT_KEPT = 60; // latest messages, for people who join or refresh
 
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 
@@ -45,7 +51,8 @@ module.exports = function attachRooms(io, options = {}) {
     status: room.status,
     maxPlayers: room.maxPlayers,
     turnSeconds: room.turnSeconds,
-    players: room.players.map(({ id, name, isBot, connected }) => ({ id, name, isBot, connected }))
+    rules: room.rules,
+    players: room.players.map(({ id, name, isBot, connected, voice, muted }) => ({ id, name, isBot, connected, voice: !!voice, muted: !!muted }))
   });
   const roomList = () => (config.online ? [] : [...rooms.values()]).filter((room) => room.status === 'waiting').map((room) => ({
     code: room.code,
@@ -62,6 +69,16 @@ module.exports = function attachRooms(io, options = {}) {
   const sendRoom = (room) => io.to(room.code).emit('room-updated', roomInfo(room));
   const sendGame = (room) => humans(room).forEach((player) =>
     io.to(channel(player)).emit('game-updated', gameView(room, player)));
+
+  // --- Chat ------------------------------------------------------------
+
+  // A message from a player, or a note from the game when there is no player.
+  function say(room, text, player) {
+    room.chatCount += 1;
+    const message = { id: room.chatCount, from: player?.id || null, name: player?.name || null, text };
+    room.chat = [...room.chat, message].slice(-CHAT_KEPT);
+    io.to(room.code).emit('chat-message', message);
+  }
 
   // --- Turns -----------------------------------------------------------
 
@@ -131,12 +148,18 @@ module.exports = function attachRooms(io, options = {}) {
     if (!room) return;
     room.players = room.players.filter((other) => other !== player);
     player.room = null;
+    player.voice = false;
     io.in(channel(player)).socketsLeave(room.code);
     const left = humans(room);
     if (left.length === 0) {
       closeRoom(room);
     } else {
-      if (room.host === player.id) room.host = (left.find(({ connected }) => connected) || left[0]).id;
+      say(room, `${player.name} left the room`);
+      if (room.host === player.id) {
+        const next = left.find(({ connected }) => connected) || left[0];
+        room.host = next.id;
+        say(room, `${next.name} is now the host`);
+      }
       if (isPlaying(room)) {
         Game.removePlayer(room.game, player.id);
         afterMove(room);
@@ -149,7 +172,11 @@ module.exports = function attachRooms(io, options = {}) {
   function enter(room, player) {
     room.players.push(player);
     player.room = room.code;
-    if (!player.isBot) io.in(channel(player)).socketsJoin(room.code);
+    if (!player.isBot) {
+      io.in(channel(player)).socketsJoin(room.code);
+      io.to(channel(player)).emit('chat-history', room.chat);
+      say(room, `${player.name} joined`);
+    }
     sendRoom(room);
     sendList();
   }
@@ -195,8 +222,9 @@ module.exports = function attachRooms(io, options = {}) {
     });
 
     let messages = 0;
+    let chats = 0;
     let wrongCodes = 0;
-    const calmDown = setInterval(() => { messages = 0; }, 10000);
+    const calmDown = setInterval(() => { messages = 0; chats = 0; }, 10000);
     socket.use((packet, next) => {
       messages += 1;
       if (messages > config.maxMessages) socket.disconnect(true);
@@ -217,6 +245,7 @@ module.exports = function attachRooms(io, options = {}) {
       }
       clearTimeout(player.awayTimer);
       player.connected = true;
+      player.voice = false; // the page joins voice again by itself
       player.socketId = socket.id;
       socket.join(channel(player));
       const room = roomOf(player);
@@ -232,9 +261,13 @@ module.exports = function attachRooms(io, options = {}) {
         rooms: roomList(),
         room: room ? roomInfo(room) : null,
         game: room?.game ? gameView(room, player) : null,
-        lanAddress: config.online ? null : lanAddress()
+        lanAddress: config.online ? null : lanAddress(),
+        iceServers: config.iceServers
       });
-      if (room) sendRoom(room);
+      if (room) {
+        socket.emit('chat-history', room.chat);
+        sendRoom(room);
+      }
     });
 
     listen('set-name', (value) => {
@@ -254,7 +287,10 @@ module.exports = function attachRooms(io, options = {}) {
         status: 'waiting',
         maxPlayers: [2, 3, 4].includes(data?.maxPlayers) ? data.maxPlayers : 4,
         turnSeconds: 60,
+        rules: { ...Game.STANDARD_RULES },
         players: [],
+        chat: [],
+        chatCount: 0,
         game: null
       };
       rooms.set(room.code, room);
@@ -291,13 +327,27 @@ module.exports = function attachRooms(io, options = {}) {
       sendRoom(room);
     });
 
+    onHost('set-rule', (room, data) => {
+      if (!Game.isRule(data?.name, data?.value)) return;
+      room.rules = { ...room.rules, [data.name]: data.value };
+      sendRoom(room);
+    });
+
+    // After a game, so the host can change the rules or players before another.
+    onHost('back-to-room', (room) => {
+      room.status = 'waiting';
+      room.game = null;
+      sendRoom(room);
+      sendList();
+    });
+
     // Also used by the host to play again after a finished game.
     onHost('start-game', (room) => {
       if (room.players.length < 2) {
         refuse('Add a computer player or wait for a friend');
         return;
       }
-      room.game = Game.initializeGame(room.players);
+      room.game = Game.initializeGame(room.players, room.rules);
       room.status = 'playing';
       room.scheduledTurn = null;
       schedule(room);
@@ -314,6 +364,32 @@ module.exports = function attachRooms(io, options = {}) {
       else refuse(result.error);
     });
 
+    on('chat', (value) => {
+      const room = roomOf(player);
+      const text = cleanText(value, 200);
+      if (!room || !text) return;
+      chats += 1;
+      if (chats > config.maxChat) refuse('Slow down a little');
+      else say(room, text, player);
+    });
+
+    // Voice goes straight between browsers. The server only says who is in, and
+    // passes on the messages two browsers need to find each other.
+    on('voice', (data) => {
+      const room = roomOf(player);
+      if (!room) return;
+      player.voice = data?.on === true;
+      player.muted = data?.muted === true;
+      sendRoom(room);
+    });
+
+    on('signal', (data) => {
+      const other = roomOf(player)?.players.find(({ id }) => id === data?.to);
+      if (!player.voice || !other?.voice || other === player) return;
+      if (!['offer', 'answer'].includes(data.type) || typeof data.sdp !== 'string') return;
+      io.to(channel(other)).emit('signal', { from: player.id, type: data.type, sdp: data.sdp });
+    });
+
     on('leave-room', () => leave(player));
 
     listen('disconnect', () => {
@@ -321,6 +397,7 @@ module.exports = function attachRooms(io, options = {}) {
       // Ignore a page that was replaced by a newer one.
       if (!player || player.socketId !== socket.id) return;
       player.connected = false;
+      player.voice = false;
       player.awaySince = Date.now();
       watchAbsence(player);
       const room = roomOf(player);

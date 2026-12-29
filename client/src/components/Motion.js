@@ -120,7 +120,7 @@ export class Flights extends React.Component {
 export function TurnBanner({ game }) {
   const { you, turn, id, phase } = game;
   if (!you.isTurn || phase !== 'playing') return null;
-  const wait = game.lastAction?.type === 'evolve' ? 1.8 : 0.35;
+  const wait = game.lastAction?.type === 'evolve' ? 2.9 : 0.35;
   return <div className="turn-banner" key={`${id}-${turn}`} style={{ '--wait': `${wait}s` }} aria-hidden="true"><strong>Your turn!</strong></div>;
 }
 
@@ -157,15 +157,28 @@ export function EvolveMoment({ action, gameId }) {
   // Separate from the effect above, so the next player's move can't cancel it.
   useEffect(() => {
     if (!shown) return undefined;
-    const timer = setTimeout(() => setShown(null), 1900);
+    const timer = setTimeout(() => setShown(null), 3000);
     return () => clearTimeout(timer);
   }, [shown]);
   if (!shown) return null;
   return (
     <div className="evolve-moment" key={shown.key} aria-hidden="true">
-      <svg viewBox="-50 -50 100 100">{Array.from({ length: 14 }, (_, i) => <path key={i} d="M0 0-5-50H5Z" transform={`rotate(${(i * 360) / 14})`} />)}</svg>
-      <span className="from"><Creature image={shown.images[0]} /></span>
-      <span className="to"><Creature image={shown.images[1]} /></span>
+      <i className="light" />
+      <i className="glow" />
+      <div className="sparkles">
+        {Array.from({ length: 26 }, (_, i) => (
+          <i key={i} style={{
+            left: `${(i * 61) % 100}%`,
+            '--s': `${5 + ((i * 7) % 5) * 2}px`,
+            '--sway': `${((i * 37) % 60) - 30}px`,
+            animationDelay: `${((i * 13) % 26) / 13}s`,
+            animationDuration: `${1.5 + ((i * 11) % 10) / 9}s`
+          }} />
+        ))}
+      </div>
+      <span className="from"><Creature image={shown.images[0]} moving /></span>
+      <span className="to"><Creature image={shown.images[1]} moving leapAfter={1.5} /></span>
+      <i className="flash" />
       <strong>{shown.from} evolved into {shown.card}!</strong>
     </div>
   );

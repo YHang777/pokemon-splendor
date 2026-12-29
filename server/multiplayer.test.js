@@ -248,3 +248,123 @@ test('computers and timeouts cope when stones and decks run out', () => {
     });
   }
 });
+
+test('only the host sets rules, and can change them between games', async (t) => {
+  const { join, host } = await setup(t);
+  const a = await host('Ann');
+  const b = await join('Ben');
+  b.send('join-room', a.room.code);
+  await until(() => b.room?.players.length === 2, 'joined');
+  b.send('set-rule', { name: 'targetPoints', value: 30 });
+  a.send('set-rule', { name: 'targetPoints', value: 99 });
+  a.send('set-rule', null);
+  a.send('set-rule', { name: 'tokenLimit', value: 12 });
+  await until(() => b.room.rules.tokenLimit === 12, 'rule shared');
+  assert.deepEqual(b.room.rules, { ...G.STANDARD_RULES, tokenLimit: 12 });
+  a.send('start-game');
+  await until(() => a.game && b.game, 'started');
+  assert.equal(b.game.rules.tokenLimit, 12);
+  a.send('set-rule', { name: 'tokenLimit', value: 8 }); // not during a game
+  a.send('back-to-room');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(b.room.status, 'playing');
+  assert.equal(b.room.rules.tokenLimit, 12);
+  const c = await host('Cy');
+  c.send('add-bot');
+  c.send('set-rule', { name: 'targetPoints', value: 12 });
+  c.send('start-game');
+  await until(() => c.game, 'second game');
+  const end = Date.now() + 8000;
+  let sent = 0;
+  while (c.room.status !== 'finished' && Date.now() < end) {
+    const { game } = c;
+    if (game.you.isTurn && sent !== game) { sent = game; c.send('game-action', chooseMove(game)); }
+    await new Promise((resolve) => setTimeout(resolve, 2)); // under the message limit
+  }
+  assert.equal(c.room.status, 'finished');
+  c.send('back-to-room');
+  await until(() => c.room.status === 'waiting', 'back in the room');
+  c.send('set-rule', { name: 'targetPoints', value: 24 });
+  c.send('start-game');
+  await until(() => c.game.rules.targetPoints === 24, 'new rules used');
+});
+
+test('computers finish games under every mix of rules', () => {
+  const mixes = Object.entries(G.RULE_CHOICES).reduce((list, [name, values]) =>
+    list.flatMap((rules) => values.map((value) => ({ ...rules, [name]: value }))), [{}]);
+  mixes.forEach((rules) => [2, 4].forEach((n) => {
+    const game = G.initializeGame(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), rules);
+    let moves = 0;
+    while (game.phase === 'playing') {
+      const { id } = game.players[game.currentPlayerIndex];
+      const result = G.processAction(game, id, chooseMove(G.viewFor(game, id)));
+      assert.ok(result.success, `${result.error} ${JSON.stringify(rules)}`);
+      assert.ok(++moves < 3000, `never ended ${JSON.stringify(rules)}`);
+    }
+    assert.ok(game.winnerIds.length > 0);
+  }));
+});
+
+test('chat reaches the room, is kept for refreshes, and says who left', async (t) => {
+  const { join, host } = await setup(t);
+  const listen = (page) => {
+    page.chat = [];
+    page.socket.on('chat-history', (all) => { page.chat = [...all]; });
+    page.socket.on('chat-message', (m) => page.chat.push(m));
+    return page;
+  };
+  const texts = (page) => page.chat.map(({ text }) => text);
+  const a = listen(await host('Ann'));
+  const b = listen(await join('Ben'));
+  const outsider = listen(await host('Cy'));
+  b.send('join-room', a.room.code);
+  await until(() => texts(a).includes('Ben joined') && texts(b).includes('Ben joined'), 'join note');
+  a.send('chat', '  hello  ');
+  a.send('chat', '   ');
+  a.send('chat', { bad: true });
+  a.send('chat', 'x'.repeat(500));
+  await until(() => b.chat.length >= 4, 'messages');
+  const hello = b.chat.find(({ text }) => text === 'hello');
+  assert.deepEqual([hello.from, hello.name], [a.session.id, 'Ann']);
+  assert.equal(b.chat.at(-1).text.length, 200);
+  for (let i = 0; i < 12; i += 1) b.send('chat', `spam ${i}`);
+  await until(() => b.errors.includes('Slow down a little'), 'spam refused');
+  assert.equal(texts(a).filter((text) => text.startsWith('spam')).length, 10);
+  b.socket.close();
+  const again = listen(await join(null, b.session.token));
+  await until(() => again.room?.players.every((p) => p.connected), 'back');
+  a.send('leave-room');
+  await until(() => texts(again).includes('Ann left the room') && texts(again).includes('Ben is now the host'), 'leave note');
+  assert.equal(again.room.host, b.session.id);
+  assert.ok(!texts(outsider).some((text) => /hello|spam|Ann/.test(text)));
+});
+
+test('voice messages only pass between people talking in the same room', async (t) => {
+  const { join, host } = await setup(t);
+  const a = await host('Ann');
+  const b = await join('Ben');
+  const c = await host('Cy');
+  b.send('join-room', a.room.code);
+  await until(() => a.room.players.length === 2, 'joined');
+  const heard = { a: [], b: [], c: [] };
+  a.socket.on('signal', (s) => heard.a.push(s));
+  b.socket.on('signal', (s) => heard.b.push(s));
+  c.socket.on('signal', (s) => heard.c.push(s));
+  const offer = (to) => ({ to: to.session.id, type: 'offer', sdp: 'v=0' });
+  a.send('signal', offer(b)); // nobody is in voice yet
+  a.send('voice', { on: true });
+  c.send('voice', { on: true });
+  await until(() => b.room.players[0].voice, 'Ann in voice');
+  a.send('signal', offer(b)); // Ben is not in voice
+  a.send('signal', offer(c)); // another room
+  b.send('voice', { on: true, muted: true });
+  await until(() => a.room.players[1].voice && a.room.players[1].muted, 'Ben in voice');
+  a.send('signal', { ...offer(b), type: 'other' });
+  a.send('signal', { to: b.session.id, type: 'offer', sdp: 5 });
+  a.send('signal', offer(b));
+  await until(() => heard.b.length > 0, 'offer passed on');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(heard, { a: [], b: [{ from: a.session.id, type: 'offer', sdp: 'v=0' }], c: [] });
+  a.socket.close();
+  await until(() => !b.room.players[0].voice, 'out of voice when gone');
+});

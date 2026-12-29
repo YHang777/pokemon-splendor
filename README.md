@@ -21,7 +21,7 @@ https://pokemonsplendor.onrender.com/
 1. Open the [game](https://pokemonsplendor.onrender.com/) and type your name.
 2. Create a room, then send your friends the link or the 4-letter code.
 3. Not enough friends? Add computer players.
-4. Press **Start game**!
+4. Pick your **game rules**, then press **Start game**!
 
 ## On your turn
 
@@ -34,13 +34,37 @@ https://pokemonsplendor.onrender.com/
 
 **Then evolve!** If your bonuses match the ▲ on a Pokémon you own, and its next stage is on the table or in your reserve, evolve it for free.
 
-You can keep up to 10 balls and 3 reserved cards.
+You can keep up to 10 balls and 3 reserved cards, unless the host changes the rules.
 
 ## How to win
 
 - The number in the **white star** is the card's points. No star means 0 points.
 - Every Pokémon you catch also gives a **bonus ball**, so later cards cost less.
 - When someone reaches **18 points**, finish the round. The most points wins!
+
+## Make it your own
+
+The host can change these before each game:
+
+| Rule | Standard | Choices |
+|---|:---:|---|
+| Points to win | 18 | 12, 18, 24, 30 |
+| Most balls held | 10 | 8, 10, 12, 15 |
+| Reserved cards | 3 | 1, 2, 3, 5 |
+| Evolve per turn | Once | Once, no limit |
+| Turn timer | 60s | Off, 30s, 60s, 90s |
+
+If the cards run out, or nobody catches, reserves or evolves for 10 rounds, the most points wins.
+
+## Talk to each other
+
+Every room has a **chat** 💬 with quick reactions, and a **voice chat** 🎙️. Choose how your voice is sent:
+
+- **Hold to talk:** hold the microphone button, or the V key on a computer.
+- **Auto detect:** sends your voice only while you speak.
+- **Always on:** everyone always hears you, unless you mute.
+
+Your browser asks to use your microphone the first time. Voices go directly between players' devices, so some strict networks may block them.
 
 ## On your phone
 

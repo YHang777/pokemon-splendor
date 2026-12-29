@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import io from 'socket.io-client';
 import Lobby from './components/Lobby';
 import Room from './components/Room';
 import Game from './components/Game';
 import { Sky } from './components/Motion';
+import { ConfirmLeave, TalkPanel, TalkProvider, useTalkState } from './components/Talk';
 import './App.css';
 
 // In development the page is on port 3000 and the server on 3001. A built game
@@ -19,6 +20,7 @@ const inviteCode = () => (new URLSearchParams(window.location.search).get('room'
 export default function App() {
   const socketRef = useRef(null);
   const inviteRef = useRef(inviteCode());
+  const leftRef = useRef(null); // a room just left: news already on its way must not reopen it
   const [connected, setConnected] = useState(false);
   const [replaced, setReplaced] = useState(false);
   const [session, setSession] = useState(null);
@@ -27,6 +29,10 @@ export default function App() {
   const [room, setRoom] = useState(null);
   const [game, setGame] = useState(null);
   const [notice, setNotice] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const stay = useCallback(() => setLeaving(false), []);
+  const talk = useTalkState(socketRef, room, session?.id);
+  const { listen } = talk;
 
   useEffect(() => {
     const socket = io(SERVER_URL, { transports: ['websocket', 'polling'] });
@@ -34,6 +40,7 @@ export default function App() {
     const receiveGame = (next) => setGame(next && { ...next, receivedAt: Date.now() });
     socket.on('connect', () => socket.emit('hello', { token: sessionStorage.getItem(SEAT_KEY) }));
     socket.on('session', (data) => {
+      leftRef.current = null;
       sessionStorage.setItem(SEAT_KEY, data.token);
       setSession(data);
       setPlayerName(data.name);
@@ -46,11 +53,12 @@ export default function App() {
     socket.on('disconnect', () => setConnected(false));
     socket.on('replaced', () => setReplaced(true));
     socket.on('rooms-updated', setRooms);
-    socket.on('room-updated', setRoom);
+    socket.on('room-updated', (next) => { if (next.code !== leftRef.current) setRoom(next); });
     socket.on('game-updated', receiveGame);
     socket.on('action-error', setNotice);
+    listen(socket);
     return () => { socket.off(); socket.close(); };
-  }, []);
+  }, [listen]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -69,7 +77,10 @@ export default function App() {
 
   const emit = (event, data) => socketRef.current.emit(event, data);
   const leave = () => {
+    setLeaving(false);
+    leftRef.current = room.code;
     emit('leave-room');
+    talk.reset();
     setRoom(null);
     setGame(null);
     window.history.replaceState(null, '', window.location.pathname);
@@ -87,11 +98,11 @@ export default function App() {
 
   let view;
   if (session && room && game && room.status !== 'waiting') {
-    view = <Game game={game} room={room} send={(action) => emit('game-action', action)} onStart={() => emit('start-game')} onLeave={leave} />;
+    view = <Game game={game} room={room} send={(action) => emit('game-action', action)} onStart={() => emit('start-game')} onRoom={() => emit('back-to-room')} onLeave={() => setLeaving(true)} />;
   } else if (session && room) {
     const isLocal = ['localhost', '127.0.0.1'].includes(hostname);
     const base = isLocal && session.lanAddress ? origin.replace(hostname, session.lanAddress) : origin;
-    view = <Room room={room} myId={session.id} inviteUrl={`${base}/?room=${room.code}`} emit={emit} onLeave={leave} />;
+    view = <Room room={room} myId={session.id} inviteUrl={`${base}/?room=${room.code}`} emit={emit} onLeave={() => setLeaving(true)} />;
   } else {
     view = (
       <Lobby
@@ -105,17 +116,19 @@ export default function App() {
           if (inviteRef.current) { emit('join-room', inviteRef.current); inviteRef.current = ''; }
         }}
         onCreate={() => emit('create-room', { maxPlayers: 4 })}
-        onJoin={(code) => emit('join-room', code)}
+        onJoin={(code) => { leftRef.current = null; emit('join-room', code); }}
       />
     );
   }
 
   return (
-    <>
+    <TalkProvider value={talk.value}>
       <Sky />
       {view}
+      {session && room && <TalkPanel />}
+      {leaving && room && <ConfirmLeave room={room} onStay={stay} onLeave={leave} />}
       {session && !connected && <div className="notice" role="alert">Connection lost. Getting your seat back…</div>}
       {notice && <div className="notice" role="alert">{notice}</div>}
-    </>
+    </TalkProvider>
   );
 }
