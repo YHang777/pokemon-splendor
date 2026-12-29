@@ -1,0 +1,16 @@
+node_modules/
+build/
+.env*
+*.log
+
+# Pictures and original files stay on this computer.
+/client/public/pokemon-images/
+/client/public/token-images/
+/PokemonImage/
+/PokemonCardBackView/
+/PokemonCardFrontViewExample/
+/TokenExample/
+/PokemonData.txt
+/PokemonGuide.*
+/EvolutionList.jpg
+/_original_backup/

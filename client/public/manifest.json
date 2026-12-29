@@ -1,0 +1,15 @@
+{
+  "short_name": "Wildbond",
+  "name": "Wildbond",
+  "icons": [
+    {
+      "src": "token-images/poke.png",
+      "sizes": "160x160",
+      "type": "image/png"
+    }
+  ],
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#a5e6f7",
+  "background_color": "#a5e6f7"
+}
