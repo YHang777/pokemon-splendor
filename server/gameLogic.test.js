@@ -44,10 +44,11 @@ test('card data: counts, images, and no evolution paid in its own colour', () =>
 });
 
 test('setup by player count', () => {
-  [[2, 4], [3, 5], [4, 7]].forEach(([n, tokens]) => {
+  [[2, 4, 5, 90], [3, 5, 5, 90], [4, 7, 5, 90], [5, 8, 6, 121], [6, 10, 7, 121]].forEach(([n, tokens, wilds, cards]) => {
     const g = newGame(n);
     G.COLOURS.forEach((c) => assert.equal(g.tokenSupply[c], tokens));
-    assert.equal(g.tokenSupply.master, 5);
+    assert.equal(g.tokenSupply.master, wilds);
+    assert.equal([...Object.values(g.decks), ...Object.values(g.display)].flat().length, cards);
     assert.deepEqual(Object.values(g.display).map((r) => r.length), [4, 4, 4, 1, 1]);
   });
 });
@@ -284,4 +285,34 @@ test('the game ends when the cards run out, or nothing happens for 10 rounds', (
     assert.ok(act(quiet, take3).success);
   }
   assert.equal(quiet.phase, 'finished');
+});
+
+test('if the one who reached the target leaves, the game goes on', () => {
+  const G = require('./gameLogic');
+  const { CARDS } = require('./pokemonData');
+  const game = G.initializeGame(['a', 'b', 'c'].map((id) => ({ id, name: id })));
+  game.players[0].caught = Object.values(CARDS).flat().filter((card) => card.vp >= 3).slice(0, 7);
+  G.processAction(game, 'a', { type: 'take_different', ballTypes: G.COLOURS.slice(0, 3) });
+  G.processAction(game, 'a', { type: 'skip_evolve' });
+  assert.equal(game.finalRound, true);
+  G.removePlayer(game, 'a');
+  assert.equal(game.finalRound, false);
+  G.processAction(game, 'b', { type: 'take_different', ballTypes: G.COLOURS.slice(0, 3) });
+  G.processAction(game, 'c', { type: 'take_different', ballTypes: G.COLOURS.slice(2, 5) });
+  assert.equal(game.phase, 'playing');
+});
+
+test('the cards for 5 and 6 players: pictures, colours, and as fair as the others', () => {
+  const { EXTRA_CARDS } = require('./pokemonData');
+  const more = Object.values(EXTRA_CARDS).flat();
+  assert.deepEqual(Object.values(EXTRA_CARDS).map((c) => c.length), [12, 10, 5, 2, 2]);
+  assert.equal(new Set([...all, ...more].map((c) => c.id)).size, 121);
+  const shape = (c) => [c.tier, c.vp, c.energyBonus, ...Object.values(c.cost).sort(), 'e', ...Object.values(c.evolutionCost || {})].join();
+  const known = new Set(all.map(shape));
+  more.forEach((c) => {
+    assert.ok(fs.existsSync(path.join(PICTURES, c.image)), c.image);
+    assert.ok(!c.evolutionCost?.[c.ballType], c.id);
+    assert.ok(known.has(shape(c)), `${c.id} costs what some other card does`);
+  });
+  ['tier1', 'tier2', 'tier3'].forEach((tier) => assert.equal(new Set(EXTRA_CARDS[tier].map((c) => c.ballType)).size, 5));
 });

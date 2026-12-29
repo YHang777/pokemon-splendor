@@ -386,3 +386,76 @@ test('tabs learn the current page version, and tabs too old to say theirs must r
   assert.equal(await open({ page: '/static/js/main.old.js' }), '/static/js/main.new.js');
   assert.equal(await open({}), 'must reload');
 });
+
+test('refreshing cannot hold up a computer or win back time on the clock', async (t) => {
+  const { join, host, rooms } = await setup(t, { botDelay: 150, turnUnit: 1000 });
+  let a = await host('Ann');
+  a.send('add-bot');
+  a.send('start-game');
+  await until(() => a.game, 'started');
+  a.send('game-action', { type: 'take_different', ballTypes: G.COLOURS.slice(0, 3) });
+  await until(() => a.game.turn === 2, 'computer turn');
+  const { token } = a.session;
+  const started = Date.now();
+  while (rooms.get(a.room.code).game.turn === 2) {
+    assert.ok(Date.now() - started < 1500, 'the computer still moves');
+    a = await join(null, token);
+  }
+
+  const b = await host('Ben');
+  const c = await join('Cat');
+  c.send('join-room', b.room.code);
+  await until(() => b.room.players.length === 2, 'joined');
+  b.send('start-game');
+  await until(() => c.game, 'started');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const room = rooms.get(b.room.code);
+  b.socket.close();
+  c.socket.close();
+  await until(() => room.pausedWith, 'paused');
+  const back = await join(null, b.session.token);
+  assert.ok(back.game.turnEndsIn <= 59850, 'the clock goes on where it was');
+});
+
+test('nobody can pose as someone else or hide their name', async (t) => {
+  const { join, host } = await setup(t);
+  const a = await host('Hang');
+  for (const name of ['hang', '\u202eHang\u200b']) (await join(name)).send('join-room', a.room.code);
+  await until(() => a.room.players.length === 3, 'joined');
+  assert.deepEqual(a.room.players.map((p) => p.name).sort(), ['Hang', 'Hang 3', 'hang 2']);
+  const hidden = await join('\u200b\u3164');
+  hidden.send('join-room', a.room.code);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(hidden.room, null);
+});
+
+test('a room for six: the host picks the seats, and a full game plays out', async (t) => {
+  const { join, host } = await setup(t);
+  const a = await host('Ann');
+  const b = await join('Ben');
+  b.send('join-room', a.room.code);
+  await until(() => a.room.players.length === 2, 'joined');
+  b.send('set-size', 6);
+  a.send('set-size', 7);
+  a.send('set-size', 1);
+  a.send('set-size', 6);
+  await until(() => a.room.maxPlayers === 6, 'six seats');
+  assert.equal(a.room.turnSeconds, 30);
+  for (let i = 0; i < 6; i += 1) a.send('add-bot');
+  await until(() => a.room.players.length === 6, 'full');
+  a.send('set-size', 4);
+  assert.equal(new Set(a.room.players.map((p) => p.name)).size, 6);
+  a.send('start-game');
+  await until(() => a.game && b.game, 'started');
+  assert.equal(a.room.maxPlayers, 6);
+  b.socket.close(); // the computer plays on for Ben
+  const seen = new Set();
+  await until(() => {
+    if (a.game.you.isTurn && !seen.has(`${a.game.turn}${a.game.step}${a.game.lastAction?.seq}`)) {
+      seen.add(`${a.game.turn}${a.game.step}${a.game.lastAction?.seq}`);
+      a.send('game-action', chooseMove(a.game));
+    }
+    return a.game.phase === 'finished';
+  }, 'finished', 20000);
+  assert.ok(a.game.winnerIds.length);
+});

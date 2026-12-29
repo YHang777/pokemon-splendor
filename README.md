@@ -10,7 +10,7 @@
 
 https://pokemonsplendor.onrender.com/
 
-2 to 4 players · phone or computer · nothing to install
+2 to 6 players · phone or computer · nothing to install
 
 <img src="docs/table.jpg" width="800" alt="The game table, with Pokémon cards, Poké Ball tokens and four players">
 
@@ -40,7 +40,7 @@ You can keep up to 10 balls and 3 reserved cards, unless the host changes the ru
 
 - The number in the **white star** is the card's points. No star means 0 points.
 - Every Pokémon you catch also gives a **bonus ball**, so later cards cost less.
-- When someone reaches **18 points**, finish the round. The most points wins!
+- When someone reaches **18 points**, finish the round. The most points wins! In a tie, the most evolved Pokémon wins, then the most Pokémon.
 
 ## Make it your own
 
@@ -48,11 +48,14 @@ The host can change these before each game:
 
 | Rule | Standard | Choices |
 |---|:---:|---|
+| Players | Up to 4 | Up to 4, 5, 6 |
 | Points to win | 18 | 12, 18, 24, 30 |
 | Most balls held | 10 | 8, 10, 12, 15 |
 | Reserved cards | 3 | 1, 2, 3, 5 |
 | Evolve per turn | Once | Once, no limit |
-| Turn timer | 60s | Off, 30s, 60s, 90s |
+| Turn timer | 60s, or 30s with 5 or 6 seats | Off, 30s, 60s, 90s |
+
+**5 or 6 players?** 31 more cards join the table, with the families of Pichu, Torchic, Froakie, Gible and Ralts, plus Kangaskhan, Mimikyu, Lugia and Ho-Oh. There are more Poké Balls too.
 
 If the cards run out, or nobody catches, reserves or evolves for 10 rounds, the most points wins.
 

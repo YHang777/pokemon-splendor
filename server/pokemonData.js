@@ -172,6 +172,55 @@ const LEGENDARY_CARDS = [
   { id: 'moltres-1', name: 'moltres', tier: TIERS.LEGENDARY, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.MASTER]: 1, [BALL_TYPES.GREAT]: 3, [BALL_TYPES.QUICK]: 3, [BALL_TYPES.ULTRA]: 3 }, vp: 2, energyBonus: 2 }
 ];
 
+// More cards for 5 and 6 players: one family of every colour, and more rare and
+// legendary ones. Each has the costs of a family above with the colours moved
+// along, so none is stronger than the others.
+const EXTRA_TIER1_CARDS = [
+  { id: 'torchic-1', name: 'torchic', tier: TIERS.TIER1, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.ULTRA]: 2, [BALL_TYPES.POKE]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 },
+  { id: 'torchic-2', name: 'torchic', tier: TIERS.TIER1, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.GREAT]: 2, [BALL_TYPES.QUICK]: 1 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 },
+  { id: 'torchic-3', name: 'torchic', tier: TIERS.TIER1, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.HEAL]: 3 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 },
+  { id: 'froakie-1', name: 'froakie', tier: TIERS.TIER1, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.POKE]: 2, [BALL_TYPES.QUICK]: 1, [BALL_TYPES.ULTRA]: 1 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 1 },
+  { id: 'froakie-2', name: 'froakie', tier: TIERS.TIER1, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.POKE]: 1, [BALL_TYPES.QUICK]: 1, [BALL_TYPES.ULTRA]: 1, [BALL_TYPES.HEAL]: 1 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 0 },
+  { id: 'gible-1', name: 'gible', tier: TIERS.TIER1, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.ULTRA]: 4 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 1 },
+  { id: 'gible-2', name: 'gible', tier: TIERS.TIER1, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.POKE]: 3, [BALL_TYPES.HEAL]: 2 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 1 },
+  { id: 'ralts-1', name: 'ralts', tier: TIERS.TIER1, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.GREAT]: 1, [BALL_TYPES.POKE]: 1, [BALL_TYPES.QUICK]: 1, [BALL_TYPES.ULTRA]: 1 }, evolutionCost: { [BALL_TYPES.GREAT]: 3 }, vp: 0 },
+  { id: 'ralts-2', name: 'ralts', tier: TIERS.TIER1, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.GREAT]: 1, [BALL_TYPES.QUICK]: 1, [BALL_TYPES.ULTRA]: 2 }, evolutionCost: { [BALL_TYPES.GREAT]: 3 }, vp: 0 },
+  { id: 'pichu-1', name: 'pichu', tier: TIERS.TIER1, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.ULTRA]: 2, [BALL_TYPES.QUICK]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 },
+  { id: 'pichu-2', name: 'pichu', tier: TIERS.TIER1, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.HEAL]: 3 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 },
+  { id: 'pichu-3', name: 'pichu', tier: TIERS.TIER1, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.GREAT]: 2, [BALL_TYPES.POKE]: 1 }, evolutionCost: { [BALL_TYPES.ULTRA]: 2 }, vp: 0 }
+];
+
+const EXTRA_TIER2_CARDS = [
+  { id: 'combusken-1', name: 'combusken', tier: TIERS.TIER2, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.POKE]: 3, [BALL_TYPES.QUICK]: 2, [BALL_TYPES.GREAT]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 4 }, vp: 1 },
+  { id: 'combusken-2', name: 'combusken', tier: TIERS.TIER2, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.ULTRA]: 3, [BALL_TYPES.QUICK]: 2, [BALL_TYPES.HEAL]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 4 }, vp: 1 },
+  { id: 'frogadier-1', name: 'frogadier', tier: TIERS.TIER2, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.QUICK]: 4, [BALL_TYPES.POKE]: 2, [BALL_TYPES.ULTRA]: 1 }, evolutionCost: { [BALL_TYPES.ULTRA]: 3 }, vp: 2 },
+  { id: 'frogadier-2', name: 'frogadier', tier: TIERS.TIER2, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.GREAT]: 5, [BALL_TYPES.HEAL]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 3 }, vp: 2 },
+  { id: 'gabite-1', name: 'gabite', tier: TIERS.TIER2, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.ULTRA]: 6 }, evolutionCost: { [BALL_TYPES.GREAT]: 4 }, vp: 3 },
+  { id: 'gabite-2', name: 'gabite', tier: TIERS.TIER2, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.QUICK]: 4, [BALL_TYPES.HEAL]: 4, [BALL_TYPES.GREAT]: 1 }, evolutionCost: { [BALL_TYPES.GREAT]: 4 }, vp: 3 },
+  { id: 'kirlia-1', name: 'kirlia', tier: TIERS.TIER2, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.HEAL]: 5, [BALL_TYPES.POKE]: 2 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 2 },
+  { id: 'kirlia-2', name: 'kirlia', tier: TIERS.TIER2, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.GREAT]: 4, [BALL_TYPES.ULTRA]: 2, [BALL_TYPES.QUICK]: 1 }, evolutionCost: { [BALL_TYPES.QUICK]: 3 }, vp: 2 },
+  { id: 'pikachu-1', name: 'pikachu', tier: TIERS.TIER2, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.QUICK]: 3, [BALL_TYPES.GREAT]: 2, [BALL_TYPES.HEAL]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 4 }, vp: 1 },
+  { id: 'pikachu-2', name: 'pikachu', tier: TIERS.TIER2, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.ULTRA]: 3, [BALL_TYPES.GREAT]: 2, [BALL_TYPES.HEAL]: 2 }, evolutionCost: { [BALL_TYPES.ULTRA]: 4 }, vp: 1 }
+];
+
+const EXTRA_TIER3_CARDS = [
+  { id: 'blaziken-1', name: 'blaziken', tier: TIERS.TIER3, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.POKE]: 5, [BALL_TYPES.GREAT]: 2, [BALL_TYPES.QUICK]: 2 }, vp: 3 },
+  { id: 'greninja-1', name: 'greninja', tier: TIERS.TIER3, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.QUICK]: 6, [BALL_TYPES.HEAL]: 4 }, vp: 4 },
+  { id: 'garchomp-1', name: 'garchomp', tier: TIERS.TIER3, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.HEAL]: 7, [BALL_TYPES.QUICK]: 3 }, vp: 5 },
+  { id: 'gardevoir-1', name: 'gardevoir', tier: TIERS.TIER3, ballType: BALL_TYPES.HEAL, cost: { [BALL_TYPES.GREAT]: 6, [BALL_TYPES.POKE]: 4 }, vp: 4 },
+  { id: 'raichu-1', name: 'raichu', tier: TIERS.TIER3, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.QUICK]: 5, [BALL_TYPES.GREAT]: 2, [BALL_TYPES.POKE]: 2 }, vp: 3 }
+];
+
+const EXTRA_RARE_CARDS = [
+  { id: 'kangaskhan-1', name: 'kangaskhan', tier: TIERS.RARE, ballType: BALL_TYPES.ULTRA, cost: { [BALL_TYPES.MASTER]: 1, [BALL_TYPES.QUICK]: 3, [BALL_TYPES.HEAL]: 2 }, vp: 0, energyBonus: 2 },
+  { id: 'mimikyu-1', name: 'mimikyu', tier: TIERS.RARE, ballType: BALL_TYPES.QUICK, cost: { [BALL_TYPES.MASTER]: 1, [BALL_TYPES.GREAT]: 3, [BALL_TYPES.ULTRA]: 2 }, vp: 0, energyBonus: 2 }
+];
+
+const EXTRA_LEGENDARY_CARDS = [
+  { id: 'lugia-1', name: 'lugia', tier: TIERS.LEGENDARY, ballType: BALL_TYPES.GREAT, cost: { [BALL_TYPES.MASTER]: 1, [BALL_TYPES.ULTRA]: 3, [BALL_TYPES.QUICK]: 3, [BALL_TYPES.POKE]: 3 }, vp: 2, energyBonus: 2 },
+  { id: 'hooh-1', name: 'hooh', tier: TIERS.LEGENDARY, ballType: BALL_TYPES.POKE, cost: { [BALL_TYPES.MASTER]: 1, [BALL_TYPES.GREAT]: 3, [BALL_TYPES.HEAL]: 3, [BALL_TYPES.QUICK]: 3 }, vp: 2, energyBonus: 2 }
+];
+
 // Attach the display name and image from families.js. Card `name`s above are
 // permanent slot keys: to swap a creature, edit families.js, not this file.
 const SLOTS = {};
@@ -197,7 +246,16 @@ const CARDS = {
   [TIERS.LEGENDARY]: dress(LEGENDARY_CARDS)
 };
 
+// Added to the cards above when more than 4 play.
+const EXTRA_CARDS = {
+  [TIERS.TIER1]: dress(EXTRA_TIER1_CARDS),
+  [TIERS.TIER2]: dress(EXTRA_TIER2_CARDS),
+  [TIERS.TIER3]: dress(EXTRA_TIER3_CARDS),
+  [TIERS.RARE]: dress(EXTRA_RARE_CARDS),
+  [TIERS.LEGENDARY]: dress(EXTRA_LEGENDARY_CARDS)
+};
+
 // 'charmander-1' -> that card's id even if families.js was changed.
 const cardId = (slotId) => slotId.replace(/^[a-z]+/, (slot) => SLOTS[slot].name.toLowerCase());
 
-module.exports = { BALL_TYPES, TIERS, CARDS, cardId };
+module.exports = { BALL_TYPES, TIERS, CARDS, EXTRA_CARDS, cardId };

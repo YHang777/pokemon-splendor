@@ -4,8 +4,10 @@ const Game = require('./gameLogic');
 const { chooseMove, quickMove } = require('./bot');
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O
-const BOT_NAMES = ['Pip', 'Juniper', 'Moss', 'Clover'];
+const BOT_NAMES = ['Pip', 'Juniper', 'Moss', 'Clover', 'Fern', 'Basil'];
 const TIMER_CHOICES = [0, 30, 60, 90];
+const SIZES = [2, 3, 4, 5, 6]; // seats in a room
+const usualTimer = (seats) => (seats > 4 ? 30 : 60); // shorter waits at a big table
 
 const DEFAULTS = {
   botDelay: 1300, // pause before each computer move, so people can follow it
@@ -26,6 +28,19 @@ const SOUND_BYTES = 2000; // the most in one piece of voice
 const CHAT_KEPT = 60; // latest messages, for people who join or refresh
 
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+// Characters that are invisible or turn text around could be used to pose as
+// someone else, or as nobody.
+const cleanName = (value) => (typeof value === 'string'
+  ? [...value.replace(/\s+/g, ' ').replace(/[\p{C}\u115f\u1160\u2800\u3164\uffa0]/gu, '').trim()].slice(0, 16).join('').trim() : '');
+const cleanChat = (value) => (typeof value === 'string' ? cleanText(value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' '), 200) : '');
+
+// "Ann" becomes "Ann 2" in a room that already has an Ann.
+function nameIn(room, wanted) {
+  const taken = new Set(room.players.map(({ name }) => name.toLowerCase()));
+  let name = wanted;
+  for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${[...wanted].slice(0, 14).join('').trim()} ${n}`;
+  return name;
+}
 
 // The address friends on the same network can use, if there is one.
 function lanAddress() {
@@ -104,7 +119,9 @@ module.exports = function attachRooms(io, options = {}) {
     clearTimeout(room.timer);
     if (!isPlaying(room)) return;
     if (!humans(room).some(({ connected }) => connected)) {
-      room.scheduledTurn = null; // paused; the clock restarts when someone returns
+      // Paused. The clock goes on from here when someone returns, so leaving
+      // together doesn't buy time.
+      if (room.deadline && !room.pausedWith) room.pausedWith = Math.max(5 * config.turnUnit, room.deadline - Date.now());
       return;
     }
     const player = currentPlayer(room);
@@ -112,16 +129,26 @@ module.exports = function attachRooms(io, options = {}) {
       room.scheduledTurn = room.game.turn;
       room.deadline = room.turnSeconds && !player.isBot
         ? Date.now() + room.turnSeconds * config.turnUnit : null;
+    } else if (room.pausedWith && room.deadline) {
+      room.deadline = Date.now() + room.pausedWith;
     }
+    room.pausedWith = null;
     const run = (delay, move) => {
       room.timer = setTimeout(() => {
         try { move(); afterMove(room); } catch (error) { console.error(error); }
       }, Math.max(0, delay));
     };
+    // How long is left of a pause that began earlier. People coming and going
+    // must not start it again, or refreshing could hold up the game.
+    const still = (kind, delay) => {
+      const key = [kind, room.game.id, room.game.turn, room.game.step, room.game.lastAction?.seq].join();
+      if (room.wait?.key !== key) room.wait = { key, until: Date.now() + delay };
+      return room.wait.until - Date.now();
+    };
     if (player.isBot) {
-      run(config.botDelay, () => computerMove(room, player, chooseMove));
+      run(still('bot', config.botDelay), () => computerMove(room, player, chooseMove));
     } else if (!player.connected) {
-      const wait = Math.min(config.awayDelay, room.deadline ? room.deadline - Date.now() : Infinity);
+      const wait = Math.min(still('away', config.awayDelay), room.deadline ? room.deadline - Date.now() : Infinity);
       run(wait, () => finishTurnFor(room, player, chooseMove, 'away'));
     } else if (room.deadline) {
       run(room.deadline - Date.now(), () => finishTurnFor(room, player, quickMove, 'timeout'));
@@ -170,6 +197,7 @@ module.exports = function attachRooms(io, options = {}) {
   }
 
   function enter(room, player) {
+    if (!player.isBot) player.name = nameIn(room, player.wantedName);
     room.players.push(player);
     player.room = room.code;
     if (!player.isBot) {
@@ -249,7 +277,9 @@ module.exports = function attachRooms(io, options = {}) {
       }
       player = typeof data?.token === 'string' ? players.get(data.token) : null;
       if (player) {
-        // Same seat opened twice: the newest page wins.
+        // Same seat opened twice: the newest page wins. It takes the seat before
+        // the old one goes, so the player never counts as away.
+        player.socketId = socket.id;
         io.to(channel(player)).emit('replaced');
         io.in(channel(player)).disconnectSockets();
       } else {
@@ -284,8 +314,8 @@ module.exports = function attachRooms(io, options = {}) {
     });
 
     listen('set-name', (value) => {
-      const name = cleanText(value, 16);
-      if (player && !player.room && name) player.name = name;
+      const name = cleanName(value);
+      if (player && !player.room && name) { player.name = name; player.wantedName = name; }
     });
 
     on('create-room', (data) => {
@@ -298,8 +328,8 @@ module.exports = function attachRooms(io, options = {}) {
         code: newCode(),
         host: player.id,
         status: 'waiting',
-        maxPlayers: [2, 3, 4].includes(data?.maxPlayers) ? data.maxPlayers : 4,
-        turnSeconds: 60,
+        maxPlayers: SIZES.includes(data?.maxPlayers) ? data.maxPlayers : 4,
+        turnSeconds: usualTimer(SIZES.includes(data?.maxPlayers) ? data.maxPlayers : 4),
         rules: { ...Game.STANDARD_RULES },
         players: [],
         chat: [],
@@ -334,6 +364,15 @@ module.exports = function attachRooms(io, options = {}) {
       sendList();
     });
 
+    onHost('set-size', (room, seats) => {
+      if (!SIZES.includes(seats) || seats < room.players.length) return;
+      // The timer follows, unless the host picked another one.
+      if (room.turnSeconds === usualTimer(room.maxPlayers)) room.turnSeconds = usualTimer(seats);
+      room.maxPlayers = seats;
+      sendRoom(room);
+      sendList();
+    });
+
     onHost('set-timer', (room, seconds) => {
       if (!TIMER_CHOICES.includes(seconds)) return;
       room.turnSeconds = seconds;
@@ -363,6 +402,7 @@ module.exports = function attachRooms(io, options = {}) {
       room.game = Game.initializeGame(room.players, room.rules);
       room.status = 'playing';
       room.scheduledTurn = null;
+      room.pausedWith = null;
       schedule(room);
       sendGame(room);
       sendRoom(room);
@@ -379,7 +419,7 @@ module.exports = function attachRooms(io, options = {}) {
 
     on('chat', (value) => {
       const room = roomOf(player);
-      const text = cleanText(value, 200);
+      const text = cleanChat(value);
       if (!room || !text) return;
       chats += 1;
       if (chats > config.maxChat) refuse('Slow down a little');

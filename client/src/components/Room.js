@@ -3,6 +3,7 @@ import { Avatar } from './Avatar';
 import { TalkButtons, VoiceMark } from './Talk';
 
 const TIMERS = [[0, 'Off'], [30, '30s'], [60, '60s'], [90, '90s']];
+const SEATS = [[4, 'Up to 4'], [5, '5'], [6, '6']];
 // The values must match RULE_CHOICES in server/gameLogic.js.
 const RULES = [
   ['targetPoints', 'Points to win', [[12, '12'], [18, '18'], [24, '24'], [30, '30']]],
@@ -11,12 +12,12 @@ const RULES = [
   ['evolutions', 'Evolve per turn', [[1, 'Once'], [0, 'No limit']]]
 ];
 
-function Choice({ label, options, value, disabled, onPick }) {
+function Choice({ label, options, value, disabled, least = -Infinity, onPick }) {
   return (
     <div className="timer-choice" role="group" aria-label={label}>
       <span>{label}</span>
       {options.map(([option, text]) => (
-        <button key={option} className={value === option ? 'is-on' : ''} disabled={disabled}
+        <button key={option} className={value === option ? 'is-on' : ''} disabled={disabled || option < least}
           aria-pressed={value === option} onClick={() => onPick(option)}>{text}</button>
       ))}
     </div>
@@ -76,6 +77,9 @@ export default function Room({ room, myId, inviteUrl, emit, onLeave }) {
 
       <div className="panel">
         <h2>Game rules</h2>
+        <Choice label="Players" options={SEATS} value={Math.max(4, room.maxPlayers)} disabled={!isHost} least={room.players.length}
+          onPick={(seats) => emit('set-size', seats)} />
+        {room.maxPlayers > 4 && <p>With 5 or 6 players, 31 more Pokémon cards and more Poké Balls join the table.</p>}
         {RULES.map(([name, label, options]) => (
           <Choice key={name} label={label} options={options} value={rules[name]} disabled={!isHost}
             onPick={(value) => emit('set-rule', { name, value })} />
@@ -98,7 +102,7 @@ export default function Room({ room, myId, inviteUrl, emit, onLeave }) {
           <li><strong>Return tokens</strong> if you hold more than {rules.tokenLimit}.</li>
           <li><strong>{rules.evolutions === 1 ? 'Evolve one Pokémon' : 'Evolve as many Pokémon as you can'}</strong> if your bonuses meet its ▲ cost and the next stage is on the table or in your reserve. Tokens can't pay for this.</li>
         </ol>
-        <p>Tap a player to see their cards. Every Pokémon you catch makes later ones of its colour cheaper. Master Balls count as any colour. When someone reaches {rules.targetPoints} points, finish the round. Ties go to whoever evolved more. If the cards run out, or nobody catches, reserves or evolves for 10 rounds, the most points wins.</p>
+        <p>Tap a player to see their cards.{room.maxPlayers > 4 && ' In their box, squares count cards, circles count balls, and the dashed square counts reserved cards.'} Every Pokémon you catch makes later ones of its colour cheaper. Master Balls count as any colour. When someone reaches {rules.targetPoints} points, finish the round. Ties go to whoever evolved more. If the cards run out, or nobody catches, reserves or evolves for 10 rounds, the most points wins.</p>
       </details>
     </div>
   );

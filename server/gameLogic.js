@@ -1,5 +1,5 @@
 const { v4: uuidv4 } = require('uuid');
-const { BALL_TYPES, TIERS, CARDS } = require('./pokemonData');
+const { BALL_TYPES, TIERS, CARDS, EXTRA_CARDS } = require('./pokemonData');
 
 const ACTIONS = {
   TAKE_DIFFERENT: 'take_different',
@@ -22,8 +22,9 @@ const COLOURS = Object.values(BALL_TYPES).filter((type) => type !== WILD);
 const RESERVABLE = [TIERS.TIER1, TIERS.TIER2, TIERS.TIER3];
 const SPECIAL = [TIERS.RARE, TIERS.LEGENDARY];
 
-const TOKENS_BY_PLAYERS = { 2: 4, 3: 5, 4: 7 };
-const WILD_TOKENS = 5;
+const TOKENS_BY_PLAYERS = { 2: 4, 3: 5, 4: 7, 5: 8, 6: 10 };
+const WILDS_BY_PLAYERS = { 2: 5, 3: 5, 4: 5, 5: 6, 6: 7 };
+const MORE_CARDS_ABOVE = 4; // players
 const QUIET_ROUNDS = 10; // with nothing caught, reserved or evolved, the game ends
 
 // What the host may change before a game. The first value is the standard rule.
@@ -55,13 +56,13 @@ function initializeGame(players, rules) {
   const decks = {};
   const display = {};
   Object.values(TIERS).forEach((tier) => {
-    decks[tier] = shuffle(CARDS[tier]);
+    decks[tier] = shuffle(players.length > MORE_CARDS_ABOVE ? [...CARDS[tier], ...EXTRA_CARDS[tier]] : CARDS[tier]);
     display[tier] = decks[tier].splice(0, SPECIAL.includes(tier) ? 1 : 4);
   });
 
   const tokenSupply = emptyTokens();
   COLOURS.forEach((type) => { tokenSupply[type] = TOKENS_BY_PLAYERS[players.length]; });
-  tokenSupply[WILD] = WILD_TOKENS;
+  tokenSupply[WILD] = WILDS_BY_PLAYERS[players.length];
 
   return {
     id: uuidv4(),
@@ -355,6 +356,8 @@ function removePlayer(game, playerId) {
     game.tokenSupply[type] += player.tokens[type];
     player.tokens[type] = 0;
   });
+  // The last round only counts while someone who reached the target is playing.
+  if (!game.players.some((other) => !other.left && pointsOf(other) >= game.rules.targetPoints)) game.finalRound = false;
   const remaining = game.players.filter((other) => !other.left).length;
   if (remaining === 1) finish(game);
   else if (remaining > 1 && index === game.currentPlayerIndex) endTurn(game);

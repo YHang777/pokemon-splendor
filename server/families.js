@@ -109,5 +109,44 @@ module.exports = {
   ],
   moltres: [
     { slot: 'moltres', name: 'Moltres', image: 'moltres.png' }
+  ],
+
+  // Only with 5 or 6 players
+  torchic: [
+    { slot: 'torchic', name: 'Torchic', image: 'torchic.webp' },
+    { slot: 'combusken', name: 'Combusken', image: 'combusken.webp' },
+    { slot: 'blaziken', name: 'Blaziken', image: 'blaziken.webp' }
+  ],
+  froakie: [
+    { slot: 'froakie', name: 'Froakie', image: 'froakie.webp' },
+    { slot: 'frogadier', name: 'Frogadier', image: 'frogadier.webp' },
+    { slot: 'greninja', name: 'Greninja', image: 'greninja.webp' }
+  ],
+  gible: [
+    { slot: 'gible', name: 'Gible', image: 'gible.webp' },
+    { slot: 'gabite', name: 'Gabite', image: 'gabite.webp' },
+    { slot: 'garchomp', name: 'Garchomp', image: 'garchomp.webp' }
+  ],
+  ralts: [
+    { slot: 'ralts', name: 'Ralts', image: 'ralts.webp' },
+    { slot: 'kirlia', name: 'Kirlia', image: 'kirlia.webp' },
+    { slot: 'gardevoir', name: 'Gardevoir', image: 'gardevoir.webp' }
+  ],
+  pichu: [
+    { slot: 'pichu', name: 'Pichu', image: 'pichu.webp' },
+    { slot: 'pikachu', name: 'Pikachu', image: 'pikachu.webp' },
+    { slot: 'raichu', name: 'Raichu', image: 'raichu.webp' }
+  ],
+  kangaskhan: [
+    { slot: 'kangaskhan', name: 'Kangaskhan', image: 'kangaskhan.webp' }
+  ],
+  mimikyu: [
+    { slot: 'mimikyu', name: 'Mimikyu', image: 'mimikyu.webp' }
+  ],
+  lugia: [
+    { slot: 'lugia', name: 'Lugia', image: 'lugia.webp' }
+  ],
+  hooh: [
+    { slot: 'hooh', name: 'Ho-Oh', image: 'ho-oh.webp' }
   ]
 };

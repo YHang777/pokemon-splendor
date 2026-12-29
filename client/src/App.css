@@ -636,3 +636,85 @@ span.card { cursor: default; }
   .strip { flex: 0 1 380px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* 5 and 6 players: smaller boxes for the others. Tap one to see everything. */
+.is-many .opponent { padding: 4px 8px 5px; }
+.is-many .opponent header { gap: 5px; }
+.is-many .opponent .avatar { width: 22px; height: 22px; font-size: 11px; }
+.is-many .opponent:has(.clock) .avatar, .is-many .opponent-more { display: none; }
+.is-many .opponent .clock { width: 24px; height: 24px; }
+.is-many .opponent .clock b { font-size: 10px; }
+.is-many .opponent .voice-mark { width: 18px; height: 18px; }
+.is-many .opponent .score { font-size: 21px; }
+/* Squares are cards, circles are balls, one column per colour. */
+.tally { margin-top: 3px; container-type: inline-size; }
+.tally > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px 2px; place-items: center; }
+.tally small { display: none; justify-self: start; font: 600 10px/1 "Segoe UI", sans-serif; color: var(--soft); }
+.tally b { position: relative; display: grid; place-items: center; height: 17px; font: 900 11.500px/1 var(--black); }
+.tally-card { width: 100%; max-width: 25px; border-radius: 4px; background: var(--deep); color: #fff; }
+.tally-card.is-poke { --deep: #c93a35; }
+.tally-card.is-great { --deep: #2368c4; }
+.tally-card.is-ultra { --deep: #33365a; }
+.tally-card.is-heal { --deep: #c94b88; }
+.tally-card.is-quick { --deep: #ffc93c; color: var(--ink); }
+.tally-card.is-reserved { background: #fff; color: var(--ink); border: 1.500px dashed var(--ink); }
+.tally-ball { width: 17px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2.500px var(--stone); }
+.tally .is-none { opacity: .32; }
+/* Only marks where the flying balls land. */
+.tally .stone { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+@container (min-width: 142px) {
+  .tally > div { grid-template-columns: 27px repeat(6, minmax(0, 1fr)); }
+  .tally small { display: block; }
+}
+@container (min-width: 200px) {
+  .tally > div { grid-template-columns: 36px repeat(6, minmax(0, 1fr)); }
+  .tally small { font-size: 12px; }
+  .tally b { font-size: 12.500px; }
+  .tally-card { max-width: 32px; }
+}
+@media (max-width: 1150px) {
+  .topbar:has(.is-many) { flex-wrap: wrap; }
+  .topbar:has(.is-many) .topbar-title { flex: 1; }
+  .opponents.is-many { order: 3; flex: 0 0 100%; }
+}
+@media (max-width: 700px) {
+  .opponents.is-many { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .is-many .opponent { grid-column: span 2; padding: 3px 6px 4px; }
+  .is-many[data-count="4"] .opponent, .is-many[data-count="5"] .opponent:nth-child(n + 4) { grid-column: span 3; }
+  .is-many .opponent .score { font-size: 18px; }
+  /* On the edge of the box, to leave the name its space. */
+  .is-many .opponent .voice-mark { position: absolute; top: -9px; left: 50%; }
+}
+/* The result, with room for six names on a small screen. */
+.overlay .panel { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow: hidden auto; }
+.ranking:has(li:nth-child(5)) { gap: 5px; }
+.ranking:has(li:nth-child(5)) li { min-height: 36px; padding: 2px 12px; }
+/* Computers: tall piles shrink to the row instead of making the page taller. */
+@media (min-width: 1151px) {
+  .supply .stone { position: absolute; inset: 4% 0; width: 52px; height: 92%; margin: 0 auto; }
+}
+/* Three others on a smaller computer screen: their balls go in two rows. */
+@media (min-width: 1151px) and (max-width: 1500px) {
+  .opponents[data-count="3"] .opponent { padding: 4px 9px 5px; }
+  .opponents[data-count="3"] .avatar { width: 22px; height: 22px; font-size: 11px; }
+  .opponents[data-count="3"] .clock { width: 24px; height: 24px; }
+  .opponents[data-count="3"] .score { font-size: 21px; }
+  .opponents[data-count="3"] .opponent-stones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 1px 4px; margin-top: 2px; font-size: 13px; }
+  .opponents[data-count="3"] .stone { width: 15px; height: auto; }
+  .opponents[data-count="3"] .opponent-reserved { grid-area: 1 / 4 / 3 / 5; }
+}
+/* Tablets: three others also get a line of their own. */
+@media (min-width: 701px) and (max-width: 1150px) and (min-height: 521px) {
+  .topbar:has([data-count="3"]) { flex-wrap: wrap; }
+  .topbar:has([data-count="3"]) .topbar-title { flex: 1; }
+  .opponents[data-count="3"] { order: 3; flex: 0 0 100%; }
+}
+/* The smallest phones. */
+@media (max-width: 350px) {
+  .topbar-title h1 { font-size: 13px; }
+  .topbar-title p { white-space: normal; }
+  .is-many .opponent { padding: 3px 4px 4px; }
+  .tally > div { column-gap: 1px; }
+  .tally-ball { width: 14px; }
+  .tally b { height: 14px; font-size: 10px; }
+}

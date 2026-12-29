@@ -73,7 +73,29 @@ export function MyStrip({ rules, me, returning, onStone }) {
   );
 }
 
-export function Opponent({ player, seat, active, onOpen, children }) {
+// With 5 or 6 players: a column per colour, with a card over a ball as on the
+// table, so five others can be compared at a glance.
+function Tally({ player }) {
+  const reserved = player.reserved.length;
+  return (
+    <div className="tally">
+      <div>
+        <small>Cards</small>
+        {COLOURS.map((type) => (
+          <b key={type} className={`tally-card is-${type} ${player.bonuses[type] ? '' : 'is-none'}`} title={`${STONES[type].label} cards: +${player.bonuses[type]}`}>{player.bonuses[type]}</b>
+        ))}
+        <b className={`tally-card is-reserved ${reserved ? '' : 'is-none'}`} title={`Reserved: ${reserved}`}>{reserved}</b>
+        <small>Balls</small>
+        {[...COLOURS, WILD].map((type) => (
+          <b key={type} data-held={type} className={`tally-ball ${player.tokens[type] ? '' : 'is-none'}`} style={{ '--stone': STONES[type].color }}
+            title={`${STONES[type].label}: ${player.tokens[type]}`}><Stone type={type} size={17} />{player.tokens[type]}</b>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Opponent({ player, seat, active, compact, onOpen, children }) {
   const away = !player.left && seat && !seat.connected;
   return (
     <section className={`opponent ${active ? 'is-active' : ''} ${player.left ? 'has-left' : ''}`} data-player={player.id}>
@@ -85,7 +107,7 @@ export function Opponent({ player, seat, active, onOpen, children }) {
         <span className="opponent-more">{cardCount(player.caught.length)} ›</span>
         <span className="score" title="Points"><span key={player.points} className="pop">{player.points}</span></span>
       </header>
-      <div className="opponent-stones">
+      {compact ? <Tally player={player} /> : <div className="opponent-stones">
         {[...COLOURS, WILD].map((type) => (
           <span key={type} data-held={type} title={`${STONES[type].label}: ${player.bonuses[type] || 0} bonus, ${player.tokens[type]} tokens`}
             className={player.bonuses[type] || player.tokens[type] ? '' : 'is-none'}>
@@ -99,9 +121,9 @@ export function Opponent({ player, seat, active, onOpen, children }) {
             ? <CardBack key={i} tier={card.tier} /> : <MiniCard key={card.id} card={card} />))}
         </span>
         <span className="opponent-more">{cardCount(player.caught.length)} ›</span>
-      </div>
+      </div>}
       <button type="button" className="opponent-open" onClick={onOpen}
-        aria-label={`See ${player.name}'s cards: ${player.caught.length} caught, ${player.reserved.length} reserved`} />
+        aria-label={`See ${player.name}'s cards: ${player.caught.length} caught, ${player.reserved.length} reserved, ${sum(player.tokens)} balls`} />
     </section>
   );
 }

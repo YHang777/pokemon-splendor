@@ -188,7 +188,10 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
   );
 
   const ranking = [...game.players].sort((a, b) =>
-    game.winnerIds.includes(b.id) - game.winnerIds.includes(a.id) || a.left - b.left || b.points - a.points);
+    game.winnerIds.includes(b.id) - game.winnerIds.includes(a.id) || a.left - b.left || b.points - a.points
+    || b.tuckedCount - a.tuckedCount || b.caught.length - a.caught.length);
+  const winners = ranking.filter((p) => game.winnerIds.includes(p.id)).map((p) => (p.id === you.id ? 'You' : p.name))
+    .sort((a, b) => (b === 'You') - (a === 'You'));
 
   const champion = ranking[0];
   const team = [...champion.caught].sort((a, b) => (b.vp || 0) - (a.vp || 0)).slice(0, 4);
@@ -203,9 +206,9 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
           <h1>{GAME_NAME}</h1>
           <p>Round {game.round} · First to {rules.targetPoints}{game.finalRound && <strong> · Final round!</strong>}</p>
         </div>
-        <div className="opponents" aria-label="Opponents">
+        <div className={`opponents ${game.players.length > 4 ? 'is-many' : ''}`} data-count={game.players.length - 1} aria-label="Opponents">
           {game.players.filter((p) => p.id !== you.id).map((player) => (
-            <Opponent key={player.id} player={player} seat={seatOf(player.id)} active={player.id === game.currentPlayerId}
+            <Opponent key={player.id} player={player} seat={seatOf(player.id)} active={player.id === game.currentPlayerId} compact={game.players.length > 4}
               onOpen={() => setViewing(player.id)}>
               {clockFor(player.id)}
             </Opponent>
@@ -282,7 +285,8 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
         <div className="overlay" role="dialog" aria-label="Game over">
           <Confetti />
           <div className="panel">
-            <h2>{game.winnerIds.includes(you.id) ? 'You win!' : `${ranking[0].name} wins`}</h2>
+            <h2>{winners.length > 1 ? `${winners.slice(0, -1).join(', ')} and ${winners[winners.length - 1]} win!`
+              : winners[0] === 'You' ? 'You win!' : `${winners[0]} wins`}</h2>
             <div className="podium" aria-hidden="true">
               {team.map((card, i) => <span key={card.id} style={{ '--i': i }}><Creature image={card.image} moving leapAfter={1.2 + i * 0.25} /></span>)}
             </div>
