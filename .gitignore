@@ -3,9 +3,7 @@ build/
 .env*
 *.log
 
-# Pictures and original files stay on this computer.
-/client/public/pokemon-images/
-/client/public/token-images/
+# Source photos and older versions stay on this computer.
 /PokemonImage/
 /PokemonCardBackView/
 /PokemonCardFrontViewExample/

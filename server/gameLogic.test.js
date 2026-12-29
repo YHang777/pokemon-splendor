@@ -5,7 +5,7 @@ const path = require('path');
 const G = require('./gameLogic');
 const { CARDS, cardId } = require('./pokemonData');
 
-const PICTURES = path.join(__dirname, '../client/public/pokemon-images'); // not in the repository
+const PICTURES = path.join(__dirname, '../client/public/pokemon-images');
 const A = G.ACTIONS;
 const all = Object.values(CARDS).flat();
 // Tests name cards by their permanent slot, so they pass whoever is on the cards.
@@ -35,7 +35,7 @@ test('card data: counts, images, and no evolution paid in its own colour', () =>
   assert.deepEqual(Object.values(CARDS).map((c) => c.length), [35, 30, 15, 5, 5]);
   assert.equal(new Set(all.map((c) => c.id)).size, 90);
   all.forEach((c) => {
-    if (fs.existsSync(PICTURES)) assert.ok(fs.existsSync(path.join(PICTURES, c.image)), c.image);
+    assert.ok(fs.existsSync(path.join(PICTURES, c.image)), c.image);
     assert.ok(!c.evolutionCost?.[c.ballType], c.id);
   });
   const typesByFamily = {};

@@ -30,7 +30,7 @@ When someone reaches 18 points, the round is finished. Most points wins; ties go
 
 ## Changing the creatures
 
-The pictures are not in the repository. On another computer, copy `client/public/pokemon-images/` and `client/public/token-images/` there yourself.
+The pictures are in `client/public/pokemon-images/` and `client/public/token-images/`. Keep this repository private while they are in it.
 
 Edit `server/families.js`. To replace a whole evolution family, change `name` and `image` for its three members and put the pictures in `client/public/pokemon-images/`. Costs stay the same. Restart the server afterwards.
 
