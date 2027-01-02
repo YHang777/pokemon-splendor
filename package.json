@@ -10,7 +10,7 @@
     "build": "cd client && npm run build",
     "start": "node server/index.js",
     "play": "npm run build && npm start",
-    "test": "node --test server/gameLogic.test.js server/multiplayer.test.js",
+    "test": "node --test server/gameLogic.test.js server/multiplayer.test.js server/tidehaven/tidehaven.test.js server/tidehaven/rooms.test.js server/tidehaven/simulation.test.js",
     "install-all": "npm install && cd client && npm install"
   },
   "dependencies": {

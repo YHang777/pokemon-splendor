@@ -3,10 +3,16 @@ import io from 'socket.io-client';
 import Lobby from './components/Lobby';
 import Room from './components/Room';
 import Game from './components/Game';
+import Home from './Home';
+import TideLobby from './tidehaven/Lobby';
+import TideRoom from './tidehaven/Room';
+import TideGame from './tidehaven/Game';
 import { Sky } from './components/Motion';
 import { ConfirmLeave, TalkPanel, TalkProvider, useTalkState } from './components/Talk';
 import { play, setSong, startSound } from './sound';
 import './App.css';
+import './home.css';
+import './tidehaven/tidehaven.css';
 
 // In development the page is on port 3000 and the server on 3001. A built game
 // is served by the server itself.
@@ -17,6 +23,25 @@ const SERVER_URL = process.env.NODE_ENV === 'production' ? origin : `${protocol}
 // can be two players.
 const SEAT_KEY = 'pokemon-splendor-seat';
 const inviteCode = () => (new URLSearchParams(window.location.search).get('room') || '').toUpperCase().slice(0, 4);
+
+// Each game's name and screens. The keys match GAMES in server/rooms.js.
+const GAMES = {
+  splendor: { title: 'Pokemon Splendor', Lobby, Room, Game },
+  tidehaven: { title: 'Tidehaven', Lobby: TideLobby, Room: TideRoom, Game: TideGame }
+};
+// The game in the address, or none for the home page. Invitations from before
+// there were other games only have a room, and are for Pokemon Splendor.
+function gameInAddress() {
+  const query = new URLSearchParams(window.location.search);
+  const name = query.get('game');
+  if (Object.keys(GAMES).includes(name)) return name;
+  return query.get('room') ? 'splendor' : null;
+}
+function addressOf(name, code) {
+  const parts = [name && (name !== 'splendor' || !code) && `game=${name}`, code && `room=${code}`].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+}
+const showAddress = (name, code) => window.history.replaceState(null, '', window.location.pathname + addressOf(name, code));
 
 // This page's own version, by the name of its script. Development has none.
 const PAGE = [...document.scripts].map((s) => new URL(s.src || '/', origin).pathname).find((path) => /\/main\.\w+\.js$/.test(path)) || 'development';
@@ -41,6 +66,7 @@ export default function App() {
   const [game, setGame] = useState(null);
   const [notice, setNotice] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [picked, setPicked] = useState(gameInAddress);
   const stay = useCallback(() => setLeaving(false), []);
   const talk = useTalkState(socketRef, room, session?.id);
   const { listen } = talk;
@@ -85,12 +111,23 @@ export default function App() {
 
   // Keep the code in the address bar while in a room, so it can be shared.
   const roomCode = room?.code;
+  const roomGame = room?.gameName;
   useEffect(() => {
     if (roomCode) {
       inviteRef.current = '';
-      window.history.replaceState(null, '', `?room=${roomCode}`);
+      setPicked(roomGame);
+      showAddress(roomGame, roomCode);
     }
-  }, [roomCode]);
+  }, [roomCode, roomGame]);
+
+  const gameName = roomGame || picked;
+  useEffect(() => { document.title = GAMES[gameName]?.title || 'Board Games'; }, [gameName]);
+  const pick = (name) => {
+    inviteRef.current = '';
+    setPicked(name);
+    showAddress(name);
+    window.scrollTo(0, 0);
+  };
 
   const emit = (event, data) => socketRef.current.emit(event, data);
   const leave = () => {
@@ -100,7 +137,7 @@ export default function App() {
     talk.reset();
     setRoom(null);
     setGame(null);
-    window.history.replaceState(null, '', window.location.pathname);
+    showAddress(room.gameName);
   };
 
   if (replaced) {
@@ -113,18 +150,21 @@ export default function App() {
     );
   }
 
+  const Screens = GAMES[gameName];
   let view;
   if (session && room && game && room.status !== 'waiting') {
-    view = <Game game={game} room={room} send={(action) => emit('game-action', action)} onStart={() => emit('start-game')} onRoom={() => emit('back-to-room')} onLeave={() => setLeaving(true)} />;
+    view = <Screens.Game game={game} room={room} send={(action) => emit('game-action', action)} onStart={() => emit('start-game')} onRoom={() => emit('back-to-room')} onLeave={() => setLeaving(true)} />;
   } else if (session && room) {
     const isLocal = ['localhost', '127.0.0.1'].includes(hostname);
     const base = isLocal && session.lanAddress ? origin.replace(hostname, session.lanAddress) : origin;
-    view = <Room room={room} myId={session.id} inviteUrl={`${base}/?room=${room.code}`} emit={emit} onLeave={() => setLeaving(true)} />;
+    view = <Screens.Room room={room} myId={session.id} inviteUrl={`${base}/${addressOf(gameName, room.code)}`} emit={emit} onLeave={() => setLeaving(true)} />;
+  } else if (!Screens) {
+    view = <Home onPick={pick} />;
   } else {
     view = (
-      <Lobby
+      <Screens.Lobby
         playerName={playerName}
-        rooms={rooms}
+        rooms={rooms.filter((open) => open.gameName === gameName)}
         connected={connected}
         invite={search ? inviteRef.current : ''}
         onName={(name) => {
@@ -132,7 +172,7 @@ export default function App() {
           emit('set-name', name);
           if (inviteRef.current) { emit('join-room', inviteRef.current); inviteRef.current = ''; }
         }}
-        onCreate={() => emit('create-room', { maxPlayers: 4 })}
+        onCreate={() => emit('create-room', { maxPlayers: 4, game: gameName })}
         onJoin={(code) => { leftRef.current = null; emit('join-room', code); }}
       />
     );
@@ -140,8 +180,9 @@ export default function App() {
 
   return (
     <TalkProvider value={talk.value}>
-      <Sky peekers={!(session && room && game && room.status !== 'waiting')} />
-      {view}
+      {gameName !== 'tidehaven' && <Sky peekers={gameName === 'splendor' && !(session && room && game && room.status !== 'waiting')} />}
+      {Screens && !room && <button className="btn btn-quiet all-games" onClick={() => pick(null)}>← All games</button>}
+      {gameName === 'tidehaven' ? <div className="is-tidehaven">{view}</div> : view}
       {session && room && <TalkPanel />}
       {leaving && room && <ConfirmLeave room={room} onStay={stay} onLeave={leave} />}
       {session && !connected && <div className="notice" role="alert">Connection lost. Getting your seat back…</div>}

@@ -1,13 +1,21 @@
 const crypto = require('crypto');
 const os = require('os');
-const Game = require('./gameLogic');
-const { chooseMove, quickMove } = require('./bot');
+const Splendor = require('./gameLogic');
+const splendorBot = require('./bot');
+const Tidehaven = require('./tidehaven/logic');
+const tidehavenBot = require('./tidehaven/bot');
+
+// The games a room can play. Each has the same functions: see gameLogic.js.
+// Rooms made without naming one play Pokemon Splendor.
+const GAMES = {
+  splendor: { rules: Splendor, bot: splendorBot, timers: [0, 30, 60, 90], usualTimer: (seats) => (seats > 4 ? 30 : 60) }, // shorter waits at a big table
+  tidehaven: { rules: Tidehaven, bot: tidehavenBot, timers: [0, 60, 90, 120], usualTimer: () => 90 }
+};
+const gameNamed = (name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(GAMES, name) ? name : 'splendor');
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O
 const BOT_NAMES = ['Pip', 'Juniper', 'Moss', 'Clover', 'Fern', 'Basil'];
-const TIMER_CHOICES = [0, 30, 60, 90];
 const SIZES = [2, 3, 4, 5, 6]; // seats in a room
-const usualTimer = (seats) => (seats > 4 ? 30 : 60); // shorter waits at a big table
 
 const DEFAULTS = {
   botDelay: 1300, // pause before each computer move, so people can follow it
@@ -62,6 +70,7 @@ module.exports = function attachRooms(io, options = {}) {
 
   const roomInfo = (room) => ({
     code: room.code,
+    gameName: room.gameName,
     host: room.host,
     status: room.status,
     maxPlayers: room.maxPlayers,
@@ -71,12 +80,13 @@ module.exports = function attachRooms(io, options = {}) {
   });
   const roomList = () => (config.online ? [] : [...rooms.values()]).filter((room) => room.status === 'waiting').map((room) => ({
     code: room.code,
+    gameName: room.gameName,
     host: room.players.find(({ id }) => id === room.host)?.name,
     players: room.players.length,
     maxPlayers: room.maxPlayers
   }));
   const gameView = (room, player) => ({
-    ...Game.viewFor(room.game, player.id),
+    ...GAMES[room.gameName].rules.viewFor(room.game, player.id),
     turnEndsIn: isPlaying(room) && room.deadline ? Math.max(0, room.deadline - Date.now()) : null
   });
 
@@ -101,6 +111,7 @@ module.exports = function attachRooms(io, options = {}) {
     room.players.find(({ id }) => id === room.game.players[room.game.currentPlayerIndex].id);
 
   function computerMove(room, player, choose, reason) {
+    const { rules: Game } = GAMES[room.gameName];
     const move = choose(Game.viewFor(room.game, player.id));
     const result = Game.processAction(room.game, player.id, move);
     if (!result.success) throw new Error(`Computer move failed: ${result.error}`);
@@ -108,6 +119,7 @@ module.exports = function attachRooms(io, options = {}) {
   }
 
   function finishTurnFor(room, player, choose, reason) {
+    const { rules: Game } = GAMES[room.gameName];
     const { turn } = room.game;
     while (room.game.phase === Game.PHASES.PLAYING && room.game.turn === turn) {
       computerMove(room, player, choose, reason);
@@ -125,6 +137,7 @@ module.exports = function attachRooms(io, options = {}) {
       return;
     }
     const player = currentPlayer(room);
+    const { chooseMove, quickMove } = GAMES[room.gameName].bot;
     if (room.scheduledTurn !== room.game.turn) {
       room.scheduledTurn = room.game.turn;
       room.deadline = room.turnSeconds && !player.isBot
@@ -156,7 +169,7 @@ module.exports = function attachRooms(io, options = {}) {
   }
 
   function afterMove(room) {
-    if (room.game.phase === Game.PHASES.FINISHED) room.status = 'finished';
+    if (room.game.phase === GAMES[room.gameName].rules.PHASES.FINISHED) room.status = 'finished';
     schedule(room);
     sendGame(room);
     if (room.status === 'finished') sendRoom(room);
@@ -188,7 +201,7 @@ module.exports = function attachRooms(io, options = {}) {
         say(room, `${next.name} is now the host`);
       }
       if (isPlaying(room)) {
-        Game.removePlayer(room.game, player.id);
+        GAMES[room.gameName].rules.removePlayer(room.game, player.id);
         afterMove(room);
       }
       sendRoom(room);
@@ -324,13 +337,16 @@ module.exports = function attachRooms(io, options = {}) {
         refuse('Every table is busy. Please try again soon');
         return;
       }
+      const gameName = gameNamed(data?.game);
+      const seats = SIZES.includes(data?.maxPlayers) ? data.maxPlayers : 4;
       const room = {
         code: newCode(),
+        gameName,
         host: player.id,
         status: 'waiting',
-        maxPlayers: SIZES.includes(data?.maxPlayers) ? data.maxPlayers : 4,
-        turnSeconds: usualTimer(SIZES.includes(data?.maxPlayers) ? data.maxPlayers : 4),
-        rules: { ...Game.STANDARD_RULES },
+        maxPlayers: seats,
+        turnSeconds: GAMES[gameName].usualTimer(seats),
+        rules: { ...GAMES[gameName].rules.STANDARD_RULES },
         players: [],
         chat: [],
         chatCount: 0,
@@ -366,6 +382,7 @@ module.exports = function attachRooms(io, options = {}) {
 
     onHost('set-size', (room, seats) => {
       if (!SIZES.includes(seats) || seats < room.players.length) return;
+      const { usualTimer } = GAMES[room.gameName];
       // The timer follows, unless the host picked another one.
       if (room.turnSeconds === usualTimer(room.maxPlayers)) room.turnSeconds = usualTimer(seats);
       room.maxPlayers = seats;
@@ -374,13 +391,13 @@ module.exports = function attachRooms(io, options = {}) {
     });
 
     onHost('set-timer', (room, seconds) => {
-      if (!TIMER_CHOICES.includes(seconds)) return;
+      if (!GAMES[room.gameName].timers.includes(seconds)) return;
       room.turnSeconds = seconds;
       sendRoom(room);
     });
 
     onHost('set-rule', (room, data) => {
-      if (!Game.isRule(data?.name, data?.value)) return;
+      if (!GAMES[room.gameName].rules.isRule(data?.name, data?.value)) return;
       room.rules = { ...room.rules, [data.name]: data.value };
       sendRoom(room);
     });
@@ -399,7 +416,7 @@ module.exports = function attachRooms(io, options = {}) {
         refuse('Add a computer player or wait for a friend');
         return;
       }
-      room.game = Game.initializeGame(room.players, room.rules);
+      room.game = GAMES[room.gameName].rules.initializeGame(room.players, room.rules);
       room.status = 'playing';
       room.scheduledTurn = null;
       room.pausedWith = null;
@@ -412,7 +429,7 @@ module.exports = function attachRooms(io, options = {}) {
     on('game-action', (action) => {
       const room = roomOf(player);
       if (!room?.game) return;
-      const result = Game.processAction(room.game, player.id, action);
+      const result = GAMES[room.gameName].rules.processAction(room.game, player.id, action);
       if (result.success) afterMove(room);
       else refuse(result.error);
     });

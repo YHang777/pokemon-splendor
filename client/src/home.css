@@ -1,0 +1,9 @@
+.home-games { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.home-games .panel { display: flex; flex-direction: column; align-items: stretch; gap: 6px; color: var(--ink); text-align: left; font: inherit; line-height: 1.400; cursor: pointer; transition: transform .15s; }
+.home-games strong { font: 900 23px/1.200 var(--black); }
+.home-games small { color: var(--soft); }
+.home-art { height: 150px; display: block; overflow: hidden; border: 2.500px solid var(--ink); border-radius: 14px; }
+.home-art > svg:only-child { display: block; width: 100%; height: 100%; }
+.home-balls { display: grid; grid-template-columns: repeat(3, auto); place-content: center; gap: 8px 20px; background: linear-gradient(#a5e6f7, #b4ecb4); }
+.all-games { position: absolute; z-index: 5; left: 14px; top: 14px; }
+@media (hover: hover) { .home-games .panel:hover { transform: translateY(-4px); } }
