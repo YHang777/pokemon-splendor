@@ -4,7 +4,7 @@
 
 **Play online with friends, or against the computer.**
 
-## [▶ Play now](https://pokemonsplendor.onrender.com/)
+## [▶ Play now](https://boardgames-ryjj.onrender.com/)
 
 2 to 6 players · phone or computer · nothing to install
 
@@ -17,7 +17,7 @@
 
 ## Start a game
 
-1. Open the [site](https://pokemonsplendor.onrender.com/), pick a game and type your name.
+1. Open the [site](https://boardgames-ryjj.onrender.com/), pick a game and type your name.
 2. Create a room, then send your friends the link or the 4-letter code.
 3. Not enough friends? Add computer players.
 4. Choose the **game rules**, then press **Start game**!
