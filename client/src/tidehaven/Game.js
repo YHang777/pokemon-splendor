@@ -3,6 +3,7 @@ import { Confetti, TurnBanner, TurnClock } from '../components/Motion';
 import { TalkButtons, VoiceMark } from '../components/Talk';
 import { play } from '../sound';
 import Board from './Board';
+import useMedia from './useMedia';
 import { Building, Die, Good, Goods, Route } from './Pieces';
 import { HowTo } from './Room';
 import { CARD, GOOD, GOODS, MAPS, NAME, PIECE, SEATS, sum } from './theme';
@@ -81,6 +82,7 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
   const [giving, setGiving] = useState({});
   const [getting, setGetting] = useState({});
   const [help, setHelp] = useState(false);
+  const compact = useMedia('(max-width: 900px), (max-height: 520px)'); // your own score moves beside your goods
   const clear = () => { setMode(null); setChosen(null); setGiving({}); setGetting({}); };
   // Start fresh whenever the turn or its step changes, or after a move of yours.
   const mine = game.lastAction?.playerId === you.id ? game.lastAction.seq : null;
@@ -234,6 +236,14 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
     );
   };
 
+  const renderScores = (p) => (
+    <small>
+      <span>{p.goodsCount} goods</span><span>{p.cardCount} cards</span>
+      <span className={p.hasRoute ? 'is-best' : ''} title={p.hasRoute ? 'Longest route: 2 points' : 'Longest route'}>route {p.route}</span>
+      <span className={p.hasKeepers ? 'is-best' : ''} title={p.hasKeepers ? 'Most Storm Keepers: 2 points' : 'Storm Keepers played'}>keepers {p.keepers}</span>
+    </small>
+  );
+  const renderClock = (p) => p.id === current.id && <TurnClock game={game} turnSeconds={room.turnSeconds} />;
   const ranking = [...players].sort((a, b) => game.winnerIds.includes(b.id) - game.winnerIds.includes(a.id) || a.left - b.left || b.points - a.points);
   const winners = ranking.filter((p) => game.winnerIds.includes(p.id)).map((p) => (p.id === you.id ? 'You' : p.name));
 
@@ -243,24 +253,21 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
         <div className="topbar-title"><h1>{NAME}</h1><p>{MAPS[game.rules.map][0]} · First to {game.rules.targetPoints}</p></div>
         <button className="round-btn" aria-label="How to play" onClick={() => setHelp(true)}><b>?</b></button>
         <TalkButtons />
-        <button className="btn btn-quiet" onClick={onLeave}>Leave</button>
+        <button className="btn btn-quiet leave" onClick={onLeave} aria-label="Leave">
+          <span>Leave</span>
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h10v4h-2.500V5.500h-5v13h5V17H14v4H4Zm12 4.500L21 12l-5 4.500V13.500H9.500v-3H16Z" /></svg>
+        </button>
       </header>
 
       <ul className="isle-players" aria-label="Players">
-        {players.map((p) => (
+        {players.filter((p) => !compact || p.id !== you.id).map((p) => (
           <li key={p.id} className={`${p.id === current.id && playing ? 'is-active' : ''} ${p.left ? 'is-left' : ''}`}>
             <i className="seat-color" style={{ background: colorOf(p.id) }} />
             <strong>{p.id === you.id ? `${p.name} (you)` : p.name}</strong>
             <VoiceMark id={p.id} />
-            {p.id === current.id && <TurnClock game={game} turnSeconds={room.turnSeconds} />}
+            {renderClock(p)}
             <b className="isle-points" title="Points">{p.points}</b>
-            {p.left ? <small>Left the game</small> : (
-              <small>
-                <span>{p.goodsCount} goods</span><span>{p.cardCount} cards</span>
-                <span className={p.hasRoute ? 'is-best' : ''} title={p.hasRoute ? 'Longest route: 2 points' : 'Longest route'}>route {p.route}</span>
-                <span className={p.hasKeepers ? 'is-best' : ''} title={p.hasKeepers ? 'Most Storm Keepers: 2 points' : 'Storm Keepers played'}>keepers {p.keepers}</span>
-              </small>
-            )}
+            {p.left ? <small>Left the game</small> : renderScores(p)}
           </li>
         ))}
       </ul>
@@ -276,6 +283,13 @@ export default function Game({ game, room, send, onStart, onRoom, onLeave }) {
       </ol>
 
       <section className={`isle-hand ${you.isTurn || offer ? 'is-active' : ''}`}>
+        {compact && me && (
+          <div className="isle-me">
+            <i className="seat-color" style={{ background: colorOf(you.id) }} />
+            <strong>You</strong>{renderScores(me)}{playing && renderClock(me)}
+            <b className="isle-points" title="Points">{me.points}<small>/{game.rules.targetPoints}</small></b>
+          </div>
+        )}
         <div className="isle-goods" aria-label="Your goods">
           {GOODS.map((good) => <span key={good} className={you.goods[good] ? '' : 'is-none'} style={{ '--good': GOOD[good].color }}><Good type={good} size={28} /><b key={you.goods[good]} className="pop">{you.goods[good]}</b><small>{GOOD[good].label}</small></span>)}
         </div>

@@ -1,12 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import useMedia from './useMedia';
 import { Building, Good, Route } from './Pieces';
 import { GOOD, LAND } from './theme';
 
 const SIDE = 40;
-const place = (id) => { const [x, y] = id.split(',').map(Number); return [x * 0.866 * SIDE, y * 0.5 * SIDE]; };
-const ends = (path) => path.split('|').map(place);
+// Wide maps are turned a quarter on an upright phone, to fill the screen.
+const Turned = createContext(false);
+const placeOn = (turned) => (id) => {
+  const [x, y] = id.split(',').map(Number);
+  return turned ? [-y * 0.5 * SIDE, x * 0.866 * SIDE] : [x * 0.866 * SIDE, y * 0.5 * SIDE];
+};
 const middle = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-const hex = (r) => [[0, -1], [0.866, -0.5], [0.866, 0.5], [0, 1], [-0.866, 0.5], [-0.866, -0.5]].map(([x, y]) => `${(x * r).toFixed(1)},${(y * r).toFixed(1)}`).join(' ');
+const hex = (r, turned) => [[0, -1], [0.866, -0.5], [0.866, 0.5], [0, 1], [-0.866, 0.5], [-0.866, -0.5]].map(([x, y]) => (turned ? [-y, x] : [x, y])).map(([x, y]) => `${(x * r).toFixed(1)},${(y * r).toFixed(1)}`).join(' ');
 const pips = (n) => 6 - Math.abs(7 - n);
 
 const DRAWN = {
@@ -20,15 +25,16 @@ const DRAWN = {
 };
 
 const Tile = ({ tile, rolled }) => {
-  const [x, y] = place(tile.id);
-  if (tile.land === 'sea') return <polygon points={hex(SIDE - 1.5)} transform={`translate(${x} ${y})`} className="tile-sea" />;
+  const turned = useContext(Turned);
+  const [x, y] = placeOn(turned)(tile.id);
+  if (tile.land === 'sea') return <polygon points={hex(SIDE - 1.5, turned)} transform={`translate(${x} ${y})`} className="tile-sea" />;
   const { label, fill, edge, good } = LAND[tile.land];
   const gives = good ? `gives ${GOOD[good].label}` : tile.land === 'springs' ? 'gives whatever you have least of' : 'gives nothing';
   return (
     <g transform={`translate(${x} ${y})`} className={rolled ? 'tile is-rolled' : 'tile'}>
       <title>{`${label}, ${gives}${tile.number ? `, on a ${tile.number}` : ''}`}</title>
-      <polygon points={hex(SIDE)} fill="#fff3d6" stroke="#fff3d6" strokeWidth="7" strokeLinejoin="round" />
-      <polygon points={hex(SIDE - 2)} fill={fill} />
+      <polygon points={hex(SIDE, turned)} fill="#fff3d6" stroke="#fff3d6" strokeWidth="7" strokeLinejoin="round" />
+      <polygon points={hex(SIDE - 2, turned)} fill={fill} />
       <g fill={edge}>{DRAWN[tile.land]}</g>
       {tile.number && (
         <g transform="translate(0 11)" className={tile.number === 6 || tile.number === 8 ? 'number is-likely' : 'number'}>
@@ -42,7 +48,8 @@ const Tile = ({ tile, rolled }) => {
 };
 
 const Port = ({ port }) => {
-  const [a, b] = ends(port.path);
+  const place = placeOn(useContext(Turned));
+  const [a, b] = port.path.split('|').map(place);
   const [x, y] = middle([a, b]);
   const sea = place(port.sea);
   const [px, py] = [x + (sea[0] - x) * 0.62, y + (sea[1] - y) * 0.62];
@@ -67,12 +74,27 @@ const Spot = ({ label, chosen, onPick, children }) => (
 
 // `spots` says what can be tapped: { kind: 'corner' | 'path' | 'tile', ids }.
 export default function Board({ game, colorOf, spots, chosen, onPick }) {
-  const [zoom, setZoom] = useState(() => (window.innerWidth < 700 ? 1.5 : 1)); // easier to tap on a phone
+  const [zoom, setZoom] = useState(1);
+  const small = useMedia('(max-width: 900px), (max-height: 520px)');
+  const upright = useMedia('(max-width: 900px) and (orientation: portrait)');
   const frame = useRef(null);
-  const points = game.tiles.map((tile) => place(tile.id));
+  const flat = game.tiles.map((tile) => placeOn(false)(tile.id));
+  const spread = (list) => Math.max(...list) - Math.min(...list);
+  const turned = upright && spread(flat.map(([x]) => x)) > spread(flat.map(([, y]) => y));
+  const place = placeOn(turned);
+  const ends = (path) => path.split('|').map(place);
+  let points = game.tiles.map((tile) => place(tile.id));
+  let edge = SIDE;
+  if (small) {
+    // Leave out the empty sea around the edge, but never a boat or a place for one.
+    const used = [...Object.keys(game.routes), ...(spots?.kind === 'path' ? spots.ids : [])].flatMap(ends);
+    points = game.tiles.filter((tile) => tile.land !== 'sea').map((tile) => place(tile.id))
+      .flatMap(([x, y]) => [[x - 36, y - 36], [x + 36, y + 36]]).concat(used);
+    edge = 38;
+  }
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
-  const box = [Math.min(...xs) - SIDE, Math.min(...ys) - SIDE - 2, Math.max(...xs) - Math.min(...xs) + SIDE * 2, Math.max(...ys) - Math.min(...ys) + SIDE * 2 + 4];
+  const box = [Math.min(...xs) - edge, Math.min(...ys) - edge - 2, spread(xs) + edge * 2, spread(ys) + edge * 2 + 4];
   const rolled = game.dice && game.step !== 'roll' ? game.dice[0] + game.dice[1] : null;
   const storm = place(game.storm);
   const nameOf = (id) => game.players.find((p) => p.id === id)?.name;
@@ -87,10 +109,24 @@ export default function Board({ game, colorOf, spots, chosen, onPick }) {
     el.scrollTop = (el.scrollTop + el.clientHeight / 2) * ratio - el.clientHeight / 2;
   }, [zoom]);
 
+  // A tap just beside a place still counts, since they are small on a phone.
+  const pickNearest = (e) => {
+    if (!spots || spots.kind === 'tile' || e.target.closest('.spot')) return;
+    const toScreen = e.currentTarget.getScreenCTM();
+    let best = null;
+    spots.ids.forEach((id) => {
+      const [x, y] = spots.kind === 'path' ? middle(ends(id)) : place(id);
+      const away = Math.hypot(toScreen.a * x + toScreen.e - e.clientX, toScreen.d * y + toScreen.f - e.clientY);
+      if (away < 26 && (!best || away < best.away)) best = { id, away };
+    });
+    if (best) onPick(best.id);
+  };
+
   return (
+    <Turned.Provider value={turned}>
     <div className="isle-board">
       <div className="isle-frame" ref={frame}>
-        <svg viewBox={box.join(' ')} style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }} role="group" aria-label="Map">
+        <svg viewBox={box.join(' ')} style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }} role="group" aria-label="Map" onClick={pickNearest}>
           {[...game.tiles].sort((a, b) => (a.land !== 'sea') - (b.land !== 'sea')).map((tile) => <Tile key={tile.id} tile={tile} rolled={tile.number !== null && tile.number === rolled && tile.id !== game.storm} />)}
           {game.ports.map((port) => <Port key={port.path} port={port} />)}
           {Object.entries(game.routes).map(([id, r]) => {
@@ -100,7 +136,7 @@ export default function Board({ game, colorOf, spots, chosen, onPick }) {
           {Object.entries(game.buildings).map(([id, b]) => (
             <g key={id + b.kind} transform={`translate(${place(id)})`}><title>{`${nameOf(b.owner)}'s ${b.kind}`}</title><g className="piece"><Building kind={b.kind} color={colorOf(b.owner)} /></g></g>
           ))}
-          <g className="storm" style={{ transform: `translate(${storm[0]}px, ${storm[1]}px)` }}>
+          <g key={`storm-${turned}`} className="storm" style={{ transform: `translate(${storm[0]}px, ${storm[1]}px)` }}>
             <title>The storm: this tile gives nothing</title>
             <path d="M-17 6a9 9 0 0 1 1-18 13 13 0 0 1 24-3 10 10 0 0 1 9 20Z" fill="#555a86" stroke="#2b2f55" strokeWidth="2.500" strokeLinejoin="round" />
             <path d="M2 5-4 15H1L-2 24 8 12H3L7 5Z" fill="#ffd23f" stroke="#2b2f55" strokeWidth="1.600" strokeLinejoin="round" />
@@ -115,7 +151,7 @@ export default function Board({ game, colorOf, spots, chosen, onPick }) {
               return <Spot key={id} {...props}><circle cx={x} cy={y} r="15" className="reach" /><line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} /></Spot>;
             }
             const [x, y] = place(id);
-            if (spots.kind === 'tile') return <Spot key={id} {...props}><polygon points={hex(SIDE - 4)} transform={`translate(${x} ${y})`} /></Spot>;
+            if (spots.kind === 'tile') return <Spot key={id} {...props}><polygon points={hex(SIDE - 4, turned)} transform={`translate(${x} ${y})`} /></Spot>;
             return <Spot key={id} {...props}><circle cx={x} cy={y} r="17" className="reach" /><circle cx={x} cy={y} r="9" /></Spot>;
           })}
         </svg>
@@ -125,5 +161,6 @@ export default function Board({ game, colorOf, spots, chosen, onPick }) {
         <button type="button" className="round-btn" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}>−</button>
       </div>
     </div>
+    </Turned.Provider>
   );
 }

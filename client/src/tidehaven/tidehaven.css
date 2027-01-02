@@ -100,31 +100,113 @@
 .isle-cards small { font-size: 12.500px; line-height: 1.300; }
 .isle-help p, .isle-help ol { color: var(--ink); font-size: 15px; line-height: 1.450; margin: 0 0 4px; }
 
-@media (max-width: 900px) {
-  .isle-table { padding: 6px; gap: 6px; grid-template: "top" auto "players" auto "map" minmax(0, 1fr) "log" auto "hand" auto / minmax(0, 1fr); }
+/* Small screens: smaller parts, and everyone's score in view at once. */
+@media (max-width: 900px), (max-height: 520px) {
+  .isle-table { padding: 6px 6px 0; gap: 6px; }
   .isle-top { gap: 6px; }
-  .isle-top .topbar-title { flex: 1; min-width: 0; }
-  .isle-players { display: flex; overflow-x: auto; padding: 3px; margin: -3px; }
-  .isle-players li { flex: 1 0 138px; padding: 4px 8px; align-content: center; }
-  .isle-players small { gap: 0 7px; font-size: 11.500px; }
-  .isle-log { max-height: 42px; padding: 4px 10px; }
-  .isle-hand { flex-direction: column; align-items: stretch; padding: 7px 8px 9px; }
-  .isle-goods span { flex: 1; width: auto; }
-  .isle-actions { justify-content: flex-start; }
-  .isle-actions .btn { padding: 3px 12px 5px; }
-  .isle-build { flex-basis: 100%; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .isle-top .topbar-title { flex: 1; min-width: 0; padding-left: 3px; }
+  .isle-top .topbar-title h1 { width: auto; font-size: 17px; -webkit-text-stroke-width: 5px; }
+  .isle-top .topbar-title p { margin-top: 3px; font-size: 11px; white-space: normal; line-height: 1.150; }
+  .isle-top .round-btn { width: 38px; height: 38px; }
+  .isle-top > .leave { flex: none; display: grid; place-items: center; width: 38px; min-height: 38px; padding: 0; border-radius: 50%; }
+  .isle-top > .leave span { display: none; }
+  .isle-top > .leave .icon { display: block; width: 20px; height: 20px; }
+
+  .isle-players { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .isle-players li { grid-column: span 2; min-height: 0; gap: 1px 5px; padding: 3px 7px 4px; border-width: 2px; border-radius: 11px; align-content: center; }
+  .isle-players li:only-child { grid-column: span 6; }
+  .isle-players:not(:has(li:nth-child(3))) li:not(:only-child), .isle-players:has(li:nth-child(4)):not(:has(li:nth-child(5))) li, .isle-players:has(li:nth-child(5)) li:nth-child(n + 4) { grid-column: span 3; }
+  .isle-players strong { font-size: 14px; }
+  .isle-players small { gap: 0 6px; font-size: 11px; line-height: 1.250; }
+  .isle-players .seat-color { width: 14px; height: 14px; border-width: 2px; }
+  .isle-players .clock { width: 24px; height: 24px; }
+  .isle-players .clock b { font-size: 10px; }
+  .isle-players .isle-points { font-size: 19px; }
+
+  .isle-board { border-width: 2px; border-radius: 14px; }
+  .isle-zoom { right: 7px; bottom: 7px; gap: 6px; }
+  .isle-zoom .round-btn { width: 40px; height: 40px; }
+  .isle-dice { left: 7px; top: 7px; }
+  .die { width: 34px; height: 34px; }
+  .isle-log { padding: 5px 10px; font-size: 12.500px; }
+  .isle-log li + li { margin-top: 2px; }
+
+  /* Your controls sit along the bottom edge, in reach of your thumb. */
+  .isle-hand { flex-direction: column; align-items: stretch; gap: 7px; min-height: 0; margin: 0 -6px; padding: 6px 9px 9px; border-width: 2.500px 0 0; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 14px rgb(43 47 85 / .22); }
+  .isle-me { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+  .isle-me > small { flex: 1; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: #555a80; }
+  .isle-me .is-best { color: #9c5a00; font-weight: 800; }
+  .isle-me .clock { width: 26px; height: 26px; }
+  .isle-me .isle-points small { font-size: 12px; color: var(--soft); }
+  .isle-goods span { flex: 1; width: auto; min-width: 0; padding: 2px 0; display: flex; align-items: center; justify-content: center; gap: 4px; border-bottom-width: 4px; }
+  .isle-goods b { position: static; }
+  .isle-goods small { display: none; }
+  .isle-actions { flex: none; justify-content: flex-start; gap: 7px; }
+  .isle-actions > p { font-size: 15px; }
+  .isle-actions .btn { min-height: 44px; padding: 3px 12px 5px; }
+  .isle-actions .btn-big { flex: 1; }
+  .isle-build { flex-basis: 100%; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .isle-build .goods-list { gap: 0 2px; }
   .isle-build .goods-list b { font-size: 11px; }
   .isle-build .goods-list svg { width: 13px; height: 13px; }
-  .isle-build strong { font-size: 11.500px; }
+  .isle-build strong { font-size: 11px; letter-spacing: -.2px; }
   .isle-more { width: 100%; }
   .isle-more .btn { flex: 1; }
+  .isle-trade { width: 100%; }
+  .isle-trade > div:last-child { flex-wrap: nowrap; gap: 6px; }
+  .isle-trade > div:last-child .btn { flex: 1 1 auto; padding-inline: 6px; font-size: 14px; white-space: nowrap; }
   .isle-picker { grid-template-columns: 50px repeat(5, minmax(0, 1fr)); }
   .isle-picker > span { font-size: 12.500px; }
+  .isle-picker .less { min-height: 32px; }
   .isle-cards > div { flex: 1 1 150px; width: auto; }
 }
+/* Upright: the map takes all the height the rest leaves. */
+@media (max-width: 900px) {
+  .isle-table { grid-template: "top" auto "players" auto "map" minmax(0, 1fr) "log" auto "hand" auto / minmax(0, 1fr); }
+  .isle-log { height: 44px; }
+  /* Your turn needs more room for buttons. Others' turns use it for the latest
+     moves, so the map hardly changes size. */
+  .isle-hand.is-active .isle-actions { min-height: 110px; align-content: center; }
+  .isle-table:has(.isle-hand:not(.is-active)) .isle-log { height: 108px; }
+  .isle-hand:not(.is-active) .isle-actions { min-height: 46px; }
+}
+/* Phones on their side: the map on the left, everything else beside it. */
+@media (min-width: 540px) and (max-height: 520px) {
+  .isle-table { padding: 5px 6px 0; gap: 5px 8px; grid-template: "map top" auto "map players" auto "map log" minmax(0, 1fr) "map hand" minmax(0, auto) / minmax(0, 1fr) clamp(300px, 42vw, 370px); }
+  .isle-map { margin-bottom: 5px; }
+  .isle-top .topbar-title h1 { font-size: 15px; }
+  .isle-top .round-btn { width: 34px; height: 34px; }
+  .isle-top > .leave { width: 34px; min-height: 34px; }
+  .isle-log, .isle-table:has(.isle-hand:not(.is-active)) .isle-log { height: auto; min-height: 0; padding-block: 3px; }
+  .isle-players:has(li:nth-child(4)) small span:nth-child(n + 3):not(.is-best) { display: none; }
+  .isle-me { min-height: 0; }
+  .isle-me > small { gap: 0 6px; font-size: 11px; }
+  .isle-hand { gap: 5px; max-height: 100%; margin: 0; padding: 4px 8px 6px; overflow-y: auto; border-width: 2px 2px 0; box-shadow: none; }
+  .isle-hand.is-active .isle-actions, .isle-hand:not(.is-active) .isle-actions { min-height: 0; }
+  .isle-actions .btn { min-height: 38px; }
+  .isle-goods span { padding: 0; }
+  .isle-build button > svg { width: 24px; height: 20px; }
+  .isle-picker > div > button:first-child { min-height: 34px; }
+}
 @media (max-width: 480px) {
-  .isle-top .topbar-title h1 { font-size: 19px; }
-  .isle-top .topbar-title p { margin-top: 2px; font-size: 11px; line-height: 1.150; }
-  .isle-top .btn { padding: 2px 9px 4px; }
-  .isle-top .round-btn { width: 36px; height: 36px; }
+  .map-choice { grid-template-columns: 1fr 1fr; }
+  .lobby .seat-color + .avatar { display: none; } /* room for the name */
+  .isle-players:has(li:nth-child(4)) small { gap: 0 4px; letter-spacing: -.1px; }
+}
+/* Short phones: keep the height for the map. Longest route and most keepers still show. */
+@media (max-width: 900px) and (min-height: 521px) and (max-height: 700px) {
+  .isle-players small span:nth-child(n + 3):not(.is-best) { display: none; }
+  .isle-log, .isle-table:has(.isle-hand:not(.is-active)) .isle-log { height: 26px; }
+  .isle-hand.is-active .isle-actions { min-height: 0; }
+  .isle-hand { gap: 5px; padding-bottom: 7px; }
+  .isle-zoom { display: flex; }
+}
+/* The smallest phones. */
+@media (max-width: 350px) {
+  .isle-top { gap: 4px; }
+  .isle-top .round-btn { width: 34px; height: 34px; }
+  .isle-top > .leave { width: 34px; min-height: 34px; }
+  .isle-top .topbar-title h1 { font-size: 13px; }
+  .isle-players li { padding: 3px 5px; }
+  .isle-players small { gap: 0 4px; font-size: 10px; }
 }
